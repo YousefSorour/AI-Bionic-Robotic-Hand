@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# ---- Project-specific ----
+# PlatformIO build output and local firmware secrets
+.pio/
+esp32/include/secrets.h
+# The Python template above ignores lib/; firmware-local libraries must stay tracked
+!esp32/lib/

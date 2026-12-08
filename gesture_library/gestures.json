@@ -1,0 +1,183 @@
+{
+  "schema_version": 1,
+  "target_sign_language": "Egyptian Sign Language (ESL)",
+  "notice": "NO entry in this file has been linguistically validated. Every intent->gesture mapping is a CANDIDATE that must be confirmed by a qualified ESL signer or an authoritative ESL dictionary before it is presented as sign language. Poses are in flexion percent (0 = fully open/extended, 100 = fully closed/flexed); the ESP32 calibration converts percent to servo pulses.",
+
+  "actuators": [
+    { "key": "thumb",  "description": "Servo 1 - thumb flexion (PROVISIONAL mapping, see docs/GESTURE_MAPPING.md)" },
+    { "key": "index",  "description": "Servo 2 - index finger flexion (PROVISIONAL)" },
+    { "key": "others", "description": "Servo 3 - middle + ring + little fingers, mechanically coupled (PROVISIONAL)" }
+  ],
+
+  "rest_pose": { "thumb": 0, "index": 0, "others": 0 },
+
+  "gestures": [
+    {
+      "gesture_id": "OPEN_HAND",
+      "name_ar": "يد مفتوحة",
+      "name_en": "Open hand",
+      "handshape": "All five digits extended (5-handshape)",
+      "description": "Static open palm. Physically achievable with all three actuators at 0%.",
+      "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
+      "mechanical_validation": { "status": "untested", "notes": null },
+      "keyframes": [
+        { "pose": { "thumb": 0, "index": 0, "others": 0 }, "move_ms": 600, "hold_ms": 2000 }
+      ]
+    },
+    {
+      "gesture_id": "FIST",
+      "name_ar": "قبضة",
+      "name_en": "Fist",
+      "handshape": "All digits flexed (S/A-like handshape)",
+      "description": "Closed fist. Used as a mechanical test pose; not mapped to any meaning.",
+      "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
+      "mechanical_validation": { "status": "untested", "notes": "Check thumb does not collide with the index when both close." },
+      "keyframes": [
+        { "pose": { "thumb": 100, "index": 100, "others": 100 }, "move_ms": 700, "hold_ms": 2000 }
+      ]
+    },
+    {
+      "gesture_id": "POINT_INDEX",
+      "name_ar": "إصبع السبابة",
+      "name_en": "Index point",
+      "handshape": "Index extended, thumb and other fingers flexed (1-handshape)",
+      "description": "Index finger extended. Others close first so the thumb folds over them.",
+      "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
+      "mechanical_validation": { "status": "untested", "notes": null },
+      "keyframes": [
+        { "pose": { "thumb": 0,   "index": 0, "others": 100 }, "move_ms": 600, "hold_ms": 0 },
+        { "pose": { "thumb": 100, "index": 0, "others": 100 }, "move_ms": 500, "hold_ms": 2000 }
+      ]
+    },
+    {
+      "gesture_id": "FOUR_FINGERS",
+      "name_ar": "أربعة أصابع",
+      "name_en": "Four fingers",
+      "handshape": "Four fingers extended, thumb folded into palm (4/B-like handshape)",
+      "description": "Thumb flexed, all other fingers extended.",
+      "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
+      "mechanical_validation": { "status": "untested", "notes": null },
+      "keyframes": [
+        { "pose": { "thumb": 100, "index": 0, "others": 0 }, "move_ms": 600, "hold_ms": 2000 }
+      ]
+    },
+    {
+      "gesture_id": "THUMB_UP",
+      "name_ar": "الإبهام لأعلى",
+      "name_en": "Thumb up",
+      "handshape": "Thumb extended, all fingers flexed",
+      "description": "Fingers close, thumb stays extended. Reads as 'thumbs up' only if the wrist is oriented vertically.",
+      "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
+      "mechanical_validation": { "status": "untested", "notes": "Meaning depends on wrist orientation, which is not actuated." },
+      "keyframes": [
+        { "pose": { "thumb": 0, "index": 100, "others": 100 }, "move_ms": 700, "hold_ms": 2000 }
+      ]
+    },
+    {
+      "gesture_id": "L_SHAPE",
+      "name_ar": "شكل حرف L",
+      "name_en": "L shape",
+      "handshape": "Thumb and index extended, other fingers flexed",
+      "description": "Mechanical demonstration pose; not mapped to any meaning.",
+      "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
+      "mechanical_validation": { "status": "untested", "notes": null },
+      "keyframes": [
+        { "pose": { "thumb": 0, "index": 0, "others": 100 }, "move_ms": 600, "hold_ms": 2000 }
+      ]
+    }
+  ],
+
+  "intents": [
+    {
+      "intent_id": "GREETING",
+      "label_ar": "السلام عليكم / تحية",
+      "label_en": "Greeting",
+      "description": "Any greeting: salaam, hello, hi, good morning.",
+      "phrases": {
+        "ar": ["السلام عليكم", "سلام عليكم", "السلام", "سلام", "مرحبا", "اهلا", "أهلا", "اهلا وسهلا", "صباح الخير", "مساء الخير", "ازيك"],
+        "en": ["hello", "hi", "hey", "good morning", "good evening", "peace be upon you"]
+      },
+      "gesture_id": "OPEN_HAND",
+      "translation_note": "APPROXIMATION: greetings in sign languages typically involve hand/arm movement (e.g. from forehead or chest outward) which this hand cannot perform. A static open hand is a placeholder until an ESL signer approves or rejects it."
+    },
+    {
+      "intent_id": "APPROVAL",
+      "label_ar": "تمام / كويس",
+      "label_en": "Good / OK",
+      "description": "Approval or agreement that something is good: good, great, ok, fine, excellent.",
+      "phrases": {
+        "ar": ["تمام", "كويس", "ممتاز", "جميل", "حلو", "عظيم"],
+        "en": ["good", "great", "ok", "okay", "fine", "excellent", "nice"]
+      },
+      "gesture_id": "THUMB_UP",
+      "translation_note": "Thumbs-up is a common co-speech gesture; whether ESL uses it as a lexical sign is UNVERIFIED."
+    },
+    {
+      "intent_id": "NUMBER_ONE",
+      "label_ar": "رقم واحد",
+      "label_en": "Number one",
+      "description": "The number 1.",
+      "phrases": { "ar": ["واحد", "1"], "en": ["one", "1"] },
+      "gesture_id": "POINT_INDEX",
+      "translation_note": "ESL number handshapes are UNVERIFIED; confirm before use."
+    },
+    {
+      "intent_id": "NUMBER_FOUR",
+      "label_ar": "رقم أربعة",
+      "label_en": "Number four",
+      "description": "The number 4.",
+      "phrases": { "ar": ["اربعه", "أربعة", "اربعة", "4"], "en": ["four", "4"] },
+      "gesture_id": "FOUR_FINGERS",
+      "translation_note": "ESL number handshapes are UNVERIFIED; confirm before use."
+    },
+    {
+      "intent_id": "NUMBER_FIVE",
+      "label_ar": "رقم خمسة",
+      "label_en": "Number five",
+      "description": "The number 5.",
+      "phrases": { "ar": ["خمسه", "خمسة", "5"], "en": ["five", "5"] },
+      "gesture_id": "OPEN_HAND",
+      "translation_note": "ESL number handshapes are UNVERIFIED; confirm before use."
+    },
+    {
+      "intent_id": "THANKS",
+      "label_ar": "شكراً",
+      "label_en": "Thank you",
+      "description": "Expressions of thanks or gratitude.",
+      "phrases": { "ar": ["شكرا", "شكراً", "متشكر", "متشكرين", "مشكور"], "en": ["thanks", "thank you"] },
+      "gesture_id": null,
+      "unsupported_reason_ar": "إشارة الشكر تحتاج حركة اليد أو الذراع، وهذه اليد لا تستطيع ذلك حالياً.",
+      "translation_note": "Recognised but deliberately not executed: no static handshape represents it faithfully."
+    },
+    {
+      "intent_id": "YES",
+      "label_ar": "نعم",
+      "label_en": "Yes",
+      "description": "Affirmative answer: yes.",
+      "phrases": { "ar": ["نعم", "ايوه", "أيوه", "اه", "أجل"], "en": ["yes", "yeah", "yep"] },
+      "gesture_id": null,
+      "unsupported_reason_ar": "إشارة (نعم) تحتاج حركة الرسغ، وهذه اليد لا تحتوي على رسغ متحرك.",
+      "translation_note": "Recognised but deliberately not executed: needs wrist motion."
+    },
+    {
+      "intent_id": "NO",
+      "label_ar": "لا",
+      "label_en": "No",
+      "description": "Negative answer: no.",
+      "phrases": { "ar": ["لا", "لأ", "كلا"], "en": ["no", "nope"] },
+      "gesture_id": null,
+      "unsupported_reason_ar": "إشارة (لا) تحتاج حركة الرسغ أو الإصبع جانبياً، وهذا غير متاح حالياً.",
+      "translation_note": "Recognised but deliberately not executed: needs wrist or lateral finger motion."
+    },
+    {
+      "intent_id": "NUMBER_TWO",
+      "label_ar": "رقم اثنين",
+      "label_en": "Number two",
+      "description": "The number 2.",
+      "phrases": { "ar": ["اتنين", "اثنين", "اثنان", "2"], "en": ["two", "2"] },
+      "gesture_id": null,
+      "unsupported_reason_ar": "رقم اثنين يحتاج تحريك السبابة والوسطى بشكل منفصل، والوسطى مربوطة حالياً مع البنصر والخنصر.",
+      "translation_note": "Recognised but not executable with the provisional thumb/index/grouped mapping."
+    }
+  ]
+}

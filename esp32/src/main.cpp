@@ -1,0 +1,84 @@
+// AI Bionic Hand - ESP32 firmware entry point.
+//
+// Two execution contexts:
+//   * control task (core 1, priority 2, 100 Hz): motion interpolation, e-stop button,
+//     execution watchdog. Never blocks on the network.
+//   * Arduino loop():  Wi-Fi upkeep, HTTP API, serial console. May block briefly.
+// Shared state lives only in HandController, protected by a mutex.
+
+#include <Arduino.h>
+
+#include "config.h"
+#include "hand_controller.h"
+#include "http_api.h"
+#include "serial_console.h"
+#include "servo_output.h"
+#include "wifi_manager.h"
+
+#if __has_include("secrets.h")
+#include "secrets.h"
+#else
+#error "Missing esp32/include/secrets.h - copy secrets.example.h to secrets.h and fill it in."
+#endif
+
+static void controlTask(void*) {
+  TickType_t lastWake = xTaskGetTickCount();
+  bool stable = false;  // debounced button state (true = pressed)
+  bool raw = false;
+  uint32_t rawChangedAt = 0;
+  for (;;) {
+    uint32_t now = millis();
+
+    // E-stop button: active LOW. Accept a new state once the raw reading has been
+    // unchanged for ESTOP_DEBOUNCE_MS; trigger on the press edge.
+    bool reading = digitalRead(ESTOP_BUTTON_PIN) == LOW;
+    if (reading != raw) {
+      raw = reading;
+      rawChangedAt = now;
+    } else if (raw != stable && now - rawChangedAt >= ESTOP_DEBOUNCE_MS) {
+      stable = raw;
+      if (stable) hand.emergencyStop("button");
+    }
+
+    hand.tick();
+
+#if STATUS_LED_PIN >= 0
+    HealthSnapshot s = hand.snapshot();
+    bool led = s.state == DeviceState::Executing                          ? true
+               : (s.state == DeviceState::Estop || s.state == DeviceState::Error) ? ((now / 150) % 2)
+               : wifi_manager::connected()                                ? ((now / 1000) % 10 == 0)
+                                                                          : ((now / 500) % 2);
+    digitalWrite(STATUS_LED_PIN, led);
+#endif
+    vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(CONTROL_PERIOD_MS));
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(200);
+  Serial.printf("\n=== %s firmware %s (protocol v%d) ===\n", DEVICE_NAME, FW_VERSION, PROTOCOL_VERSION);
+  pinMode(ESTOP_BUTTON_PIN, INPUT_PULLUP);
+#if STATUS_LED_PIN >= 0
+  pinMode(STATUS_LED_PIN, OUTPUT);
+#endif
+
+  if (!hand.begin(createServoOutput())) {
+    Serial.println("[boot] SERVO DRIVER NOT READY - commands will be refused until fixed and reset");
+  }
+  if (!HAND_CALIBRATED) {
+    Serial.println("[boot] HAND_CALIBRATED=0: network gestures are refused. Calibrate via serial (`help`).");
+  }
+
+  wifi_manager::begin();
+  http_api::begin();
+  xTaskCreatePinnedToCore(controlTask, "control", 4096, nullptr, 2, nullptr, 1);
+  Serial.println("[boot] ready. Type `help` for the calibration console.");
+}
+
+void loop() {
+  wifi_manager::update(millis());
+  http_api::update();
+  serial_console::update();
+  delay(2);  // yield to lower-priority tasks
+}
