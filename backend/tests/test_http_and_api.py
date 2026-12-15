@@ -22,7 +22,7 @@ async def http_device(sim_device):
     await client.aclose()
 
 
-def cmd(cid="c1", p=(100, 100, 100)):
+def cmd(cid="c1", p=(100, 100, 100, 100, 100)):
     return DeviceCommand(command_id=cid, gesture_id="FIST", frames=[Frame(p=list(p), move_ms=700, hold_ms=0)])
 
 
@@ -71,7 +71,7 @@ async def test_http_bad_token(sim_device):
 
 
 async def test_http_unsafe_command_rejected(http_device, sim_device):
-    unsafe = DeviceCommand(command_id="fast", gesture_id="X", frames=[Frame(p=[100, 100, 100], move_ms=150, hold_ms=0)])
+    unsafe = DeviceCommand(command_id="fast", gesture_id="X", frames=[Frame(p=[100] * 5, move_ms=150, hold_ms=0)])
     with pytest.raises(DeviceRejected) as exc:
         await http_device.send(unsafe)
     assert exc.value.code == "invalid_command"
@@ -148,6 +148,6 @@ async def test_direct_execute_validates_request_id(api):
 
 def test_frame_rejects_float_and_bool():
     from pydantic import ValidationError
-    for bad in ([50.0, 0, 0], [True, 0, 0]):
+    for bad in ([50.0, 0, 0, 0, 0], [True, 0, 0, 0, 0]):
         with pytest.raises(ValidationError):
             Frame(p=bad, move_ms=600, hold_ms=0)

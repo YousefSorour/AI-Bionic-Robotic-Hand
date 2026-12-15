@@ -14,7 +14,8 @@ NOT_TEXT = "⚠️ أرسل رسالة نصية فقط."
 
 HELP = (
     "🤖 يد روبوتية تترجم النص إلى إشارات.\n\n"
-    "أرسل عبارة قصيرة مثل: السلام عليكم، تمام، واحد\n\n"
+    "أرسل عبارة مثل: السلام عليكم، تمام، بحبك، اتنين\n"
+    "ويمكن إرسال جملة فيها أكثر من معنى، مثل: السلام عليكم، تمام\n\n"
     "الأوامر:\n"
     "/gestures – قائمة الإشارات المتاحة\n"
     "/status – حالة اليد\n"
@@ -58,10 +59,40 @@ def render_execution(execution: dict, label: str | None) -> str:
 def render_message_result(result: dict) -> str:
     interpretation = result.get("interpretation") or {}
     execution = result.get("execution") or {}
+    signs = interpretation.get("signs") or []
     if execution.get("status") == "not_executed":
         reason = interpretation.get("reason_ar") or "عذراً، هذه العبارة غير متاحة حالياً في مكتبة الإشارات."
         return f"❌ {reason}"
-    return render_execution(execution, interpretation.get("intent_label_ar"))
+    if len(signs) <= 1:
+        return render_execution(execution, interpretation.get("intent_label_ar"))
+    return render_sequence(signs, result.get("steps") or [], execution)
+
+
+def render_sequence(signs: list[dict], steps: list[dict], overall: dict) -> str:
+    """One line per meaning: executed, skipped (not performable) or not reached."""
+    ok = overall.get("status") == "completed"
+    lines = ["✅ تم تنفيذ الجملة:" if ok else "⚠️ تم تنفيذ الجملة جزئياً:"]
+    remaining = iter(steps)
+    stopped = False
+    for i, sign in enumerate(signs, 1):
+        label = sign.get("intent_label_ar") or sign.get("intent_id")
+        if not sign.get("gesture_id"):
+            lines.append(f"{i}. ⏭️ {label} – تم التخطي: {sign.get('reason_ar') or 'غير متاحة'}")
+            continue
+        step = None if stopped else next(remaining, None)
+        if step is None:
+            lines.append(f"{i}. ⏸️ {label} – لم تُنفذ")
+        elif step.get("status") == "completed":
+            lines.append(f"{i}. ✅ {label} ({step.get('gesture_name_ar') or step.get('gesture_id')})")
+        else:
+            stopped = True
+            lines.append(f"{i}. ❌ {label} – {_EXECUTION.get(step.get('status'), step.get('status'))}")
+    if steps:
+        lines += _notes({
+            "gesture_verified": all(s.get("gesture_verified") for s in steps),
+            "simulated": any(s.get("simulated") for s in steps),
+        })
+    return "\n".join(lines)
 
 
 def render_gesture_list(data: dict) -> str:

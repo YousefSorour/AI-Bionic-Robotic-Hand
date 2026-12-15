@@ -42,6 +42,7 @@ def build_container(settings: Settings, device: DeviceClient | None = None,
         target_language=engine.library.target_sign_language,
         confidence_threshold=settings.llm_confidence_threshold,
         llm=llm,
+        max_signs=settings.max_signs_per_message,
     )
 
     if device is None:

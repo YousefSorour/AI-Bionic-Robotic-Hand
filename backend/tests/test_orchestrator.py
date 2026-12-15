@@ -187,3 +187,47 @@ async def test_malformed_status_reply_does_not_crash(container, sim_device):
     r = await make_orch(container, device, margin=-10).execute_gesture("FIST", "m")
     assert r.status is E.TIMEOUT  # polled garbage until the deadline, then e-stopped
     await device.aclose()
+
+
+# ------------------------------------------------------------------ sentences
+async def test_sentence_executes_all_signs_in_order(container, sim_device):
+    r = await container.orchestrator.process_message(
+        MessageRequest(text="السلام عليكم، بحبك، تمام", request_id="tg-9-1"))
+    assert r.execution.status is E.COMPLETED
+    assert [s.gesture_id for s in r.steps] == ["OPEN_HAND", "ILY_SHAPE", "THUMB_UP"]
+    assert len(sim_device.executed_log) == 3
+    assert len(set(sim_device.executed_log)) == 3  # distinct command ids per step
+
+
+async def test_sentence_skips_unperformable_meaning(container, sim_device):
+    r = await container.orchestrator.process_message(MessageRequest(text="شكرا تمام", request_id="tg-9-2"))
+    assert r.execution.status is E.COMPLETED
+    assert [s.gesture_id for s in r.steps] == ["THUMB_UP"]
+
+
+async def test_sentence_stops_at_first_failure(container, sim_device):
+    class StopAfterFirst:
+        simulated = True
+        def __init__(self): self.sent = 0
+        async def health(self): return await sim_device.health()
+        async def send(self, cmd):
+            self.sent += 1
+            if self.sent == 2:
+                await sim_device.stop()  # someone hits the e-stop between signs
+            return await sim_device.send(cmd)
+        async def status(self, cid): return await sim_device.status(cid)
+        async def stop(self): await sim_device.stop()
+
+    dev = StopAfterFirst()
+    r = await make_orch(container, dev).process_message(
+        MessageRequest(text="واحد اتنين تلاته", request_id="tg-9-3"))
+    assert [s.status for s in r.steps] == [E.COMPLETED, E.ESTOP_ACTIVE]
+    assert r.execution.status is E.ESTOP_ACTIVE
+    assert dev.sent == 2  # the third sign was never sent
+
+
+async def test_repeated_sentence_never_moves_twice(container, sim_device):
+    req = MessageRequest(text="واحد اتنين", request_id="tg-9-4")
+    await container.orchestrator.process_message(req)
+    await container.orchestrator.process_message(req)
+    assert len(sim_device.executed_log) == 2

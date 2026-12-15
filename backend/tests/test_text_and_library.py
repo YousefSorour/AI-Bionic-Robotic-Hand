@@ -37,7 +37,7 @@ def test_detect_language():
 
 # --------------------------------------------------------------- the library
 def test_real_library_loads_and_is_consistent(engine: GestureEngine):
-    assert engine.actuator_keys == ["thumb", "index", "others"]
+    assert engine.actuator_keys == ["thumb", "index", "middle", "ring", "little"]
     for intent in engine.intents.values():
         if intent.gesture_id is not None:
             assert intent.gesture_id in engine.gestures
@@ -76,31 +76,35 @@ def test_library_rejects_phrase_under_two_intents(engine):
 
 
 # -------------------------------------------------------- motion validation
-def f(p, move=600, hold=0):
+def f(p, move=800, hold=0):
     return Frame(p=p, move_ms=move, hold_ms=hold)
 
 
+Z = [0, 0, 0, 0, 0]
+
+
 def test_valid_frames_pass(limits):
-    validate_frames([f([0, 0, 100]), f([100, 0, 100], hold=1000)], [0, 0, 0], limits)
+    validate_frames([f([0, 0, 100, 100, 100]), f([100, 0, 100, 100, 100], hold=1000)], Z, limits)
 
 
 @pytest.mark.parametrize(
     "frames, match",
     [
         ([], "frame count"),
-        ([f([0, 0])], "expected 3 positions"),
-        ([f([0, 0, 101])], "not in 0..100"),
-        ([f([0, 0, -1])], "not in 0..100"),
-        ([f([0, 0, 50], move=100)], "move_ms"),
-        ([f([0, 0, 0], hold=999_999)], "hold_ms"),
-        ([f([100, 100, 100], move=200)], "speed limit"),  # 100% in 200 ms < 300 ms minimum
-        ([f([0, 0, 0], move=5000, hold=5000)] * 3, "total duration"),
-        ([f([0, 0, 0])] * 13, "frame count"),
+        ([f([0, 0, 0])], "expected 5 positions"),
+        ([f([0, 0, 0, 0, 101])], "not in 0..100"),
+        ([f([0, 0, 0, 0, -1])], "not in 0..100"),
+        ([f([0, 0, 50, 0, 0], move=100)], "move_ms"),
+        ([f(Z, hold=999_999)], "hold_ms"),
+        ([f([100] * 5, move=400)], "speed limit"),  # 100% in 400 ms < 500 ms minimum (MG995R)
+        ([f([50, 0, 0, 0, 0], move=200)], "speed limit"),  # 50% needs >= 250 ms
+        ([f(Z, move=5000, hold=5000)] * 3, "total duration"),
+        ([f(Z)] * 13, "frame count"),
     ],
 )
 def test_invalid_frames_rejected(limits, frames, match):
     with pytest.raises(CommandValidationError, match=match):
-        validate_frames(frames, [0, 0, 0], limits)
+        validate_frames(frames, Z, limits)
 
 
 def test_command_id_is_deterministic(engine):

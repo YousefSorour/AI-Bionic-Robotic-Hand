@@ -18,6 +18,9 @@ void begin() {
   WiFi.setHostname(DEVICE_NAME);
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+#if WIFI_REDUCED_TX_POWER
+  WiFi.setTxPower(WIFI_POWER_8_5dBm);  // workaround for some ESP32-C3 SuperMini boards
+#endif
   lastAttempt = millis();
   Serial.printf("[wifi] connecting to \"%s\"...\n", WIFI_SSID);
 }
@@ -40,6 +43,9 @@ void update(uint32_t now) {
     Serial.println("[wifi] retrying...");
     WiFi.disconnect();
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+#if WIFI_REDUCED_TX_POWER
+    WiFi.setTxPower(WIFI_POWER_8_5dBm);
+#endif
   }
   wasConnected = isConnected;
 }

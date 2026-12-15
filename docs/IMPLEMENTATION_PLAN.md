@@ -8,7 +8,7 @@ Status legend: ✅ done (software, tested in simulation) · 🟡 in progress / b
 | Repository inspected (empty except `.gitignore`); dev environment set up (Python 3.13 venv, PlatformIO) | ✅ |
 | Architecture proposed (`SYSTEM_ARCHITECTURE.md`) | ✅ |
 | Hardware research, power budget, wiring plan (`HARDWARE_GUIDE.md`) | ✅ draft |
-| Three-servo feasibility & mapping (`GESTURE_MAPPING.md`) | ✅ draft; mapping is **provisional** |
+| Feasibility & mapping (`GESTURE_MAPPING.md`) | ✅ updated 2026-12-15 for **5 × MG995R, one per finger** |
 | **Exact part identification** (ESP32, servos, driver, battery, mechanism) | 🟡 **blocked: needs photos from team** |
 
 ## Phase 2: Backend & Telegram
@@ -17,6 +17,8 @@ Status legend: ✅ done (software, tested in simulation) · 🟡 in progress / b
 | FastAPI app, settings, API-key auth, request validation | ✅ |
 | Telegram bot (allowlist, progress message, Arabic replies, /stop /reset /do /status /gestures) | ✅ unit-tested; **not yet run against real Telegram** |
 | AI pipeline: normaliser → rules → optional LLM → translator | ✅ LLM path tested with a fake client only |
+| Sentence → ordered sign sequence (max 4), negation/question guard | ✅ 2026-12-15 |
+| AI evaluation set + scorer (`ai_eval/`), try-it console (`tools/try_ai.py`) | ✅ rules-only 42/46, 0 dangerous |
 | Simulated ESP32 + mock ESP32 HTTP server | ✅ |
 
 ## Phase 3: Gesture engine
@@ -45,16 +47,17 @@ Telegram → backend → ESP32 → servos, with the acceptance checklist in `TES
 
 ## Immediate next steps (priority order)
 1. **Team:** send the photos and answers listed at the end of `HARDWARE_GUIDE.md`.
-2. **Team:** create the Telegram bot token and `.env`, and run `TESTING.md` §1–4 on your laptops.
-3. Then: confirm the mapping, wire per the Hardware Guide (after review), and calibrate.
-4. In parallel: find an ESL signer or reference to validate the vocabulary.
+2. **Team:** follow `SETUP_GUIDE.md` steps 1–6 on your laptops (bot token, `.env`, simulated run).
+3. **AI owner:** run `ai_eval/evaluate.py --llm` once with a real API key (the LLM tier has only been tested with a fake client), grow `ai_eval/dataset.jsonl` with real team messages, and pick the model.
+4. Then: identify the regulator (≥10 A needed), wire per the Hardware Guide, and calibrate all five fingers.
+5. In parallel: find an ESL signer or reference to validate the vocabulary.
 
 ## Risks
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Parts differ from assumptions | Firmware/wiring changes | Driver abstraction, config-only pin changes, verification before wiring |
-| SG90 too weak for the 3-finger coupled group | Fingers do not fully close | Short horn radius, low-friction tendons, MG90S upgrade |
-| Underpowered servo supply | Jitter, ESP32 resets | ≥3 A 5 V buck, bulk capacitor, separate rails, common ground |
+| Regulator too weak for 5 × MG995R (~12 A worst case) | Jitter, ESP32 resets, overheated wires | ≥10 A regulator, separate power bus, ≥18 AWG wire, fuse (HARDWARE_GUIDE §2–4) |
+| MG995R strong enough to break printed fingers/tendons | Mechanical damage during calibration | Small calibration steps, hard pulse limits, 500 ms minimum full sweep |
 | Gesture meanings wrong in ESL | Miscommunication, credibility | Unverified flags, explanations in replies, signer validation, strict mode |
 | Expectation mismatch ("full sign language") | Disappointed reviewers | Clear documented scope: static handshapes, limited vocabulary |
 | LLM cost, latency, or outage | Slow or failed replies | Rules-first; LLM optional; every failure results in no movement |

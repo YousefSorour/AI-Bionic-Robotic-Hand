@@ -41,9 +41,10 @@ class Settings(BaseSettings):
     max_hold_ms: int = 5000
     max_total_ms: int = 20000
     # Fastest allowed travel: a full 0->100 % sweep must take at least this long.
-    min_ms_per_full_travel: int = 300
-    actuator_count: int = 3
-    return_to_rest_ms: int = 600
+    # MG995R: ~0.2 s/60 deg unloaded and ~10 kg.cm - slow moves protect printed fingers.
+    min_ms_per_full_travel: int = 500
+    actuator_count: int = 5  # thumb, index, middle, ring, little (5 x MG995R)
+    return_to_rest_ms: int = 800
 
     # --- AI / LLM ----------------------------------------------------------
     llm_enabled: bool = False
@@ -51,6 +52,8 @@ class Settings(BaseSettings):
     llm_effort: str = "low"
     llm_timeout_s: float = 20.0
     llm_confidence_threshold: float = 0.75
+    # A sentence may become several signs; more than this is rejected as too long.
+    max_signs_per_message: int = 4
     # ANTHROPIC_API_KEY (or an `ant auth login` profile) is read by the SDK itself.
 
     # --- ESP32 device ------------------------------------------------------

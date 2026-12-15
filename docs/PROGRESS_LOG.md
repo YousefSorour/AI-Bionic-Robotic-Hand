@@ -2,6 +2,34 @@
 
 Newest first. Record what was done, what was verified **and how** (simulation vs. real hardware), and open issues.
 
+## 2026-12-15: Hardware change to 5 × MG995R; AI sentence support; setup guide
+**Hardware change (from the team):** 5 × TowerPro MG995R (one per finger), ESP32, servo driver board, regulator.
+
+**Done**
+- Gesture library rewritten for 5 actuators (thumb, index, middle, ring, little): 10 handshapes, 11 meanings.
+  New: `TWO_FINGERS`, `THREE_FINGERS`, `ILY_SHAPE` (LOVE), `Y_SHAPE`. Number 2 and 3 are now performable.
+  **All still linguistically unverified.**
+- Firmware 0.2.0: `ACTUATOR_COUNT 5`, PCA9685 channels 0–4, `REST_POSE` 5 zeros; minimum full sweep
+  300 → 500 ms and return-to-rest 600 → 800 ms (MG995R is slower and far stronger). `/health` `calibrated`
+  now also requires valid pulses. **Compiles (PlatformIO, 86 s); not flashed.**
+- AI: a message becomes an **ordered sequence of signs** (rules and LLM); unperformable meanings are reported
+  as skipped; max 4 signs per message. The backend runs signs one by one and stops at the first failure.
+- **Bug found and fixed:** the rules tier signed "مش كويس" / "not good" / "انت كويس؟" as a thumbs-up.
+  Negators and question marks now cap rule confidence (defer to the LLM, or refuse with a reason).
+- `ai_eval/` dataset (46 labelled messages) + scorer; rules only: 42/46 correct, **0 dangerous**,
+  enforced by a test. `tools/try_ai.py` console.
+- Docs: new `SETUP_GUIDE.md` (clone → BotFather → flash → calibrate) and `AI_PIPELINE.md`; hardware
+  guide rewritten for an ~12 A worst-case servo load.
+- Tests: backend 107 passed, bot 7 passed. Real-process smoke test: backend ↔ mock ESP32 over HTTP,
+  3-sign sentence completed in order; device reports 5 actuators.
+
+**Verified only in simulation.** The LLM tier has never been called against the real API.
+
+**Open / waiting on the team**
+- **Regulator model** (must supply ≥ 10 A at 5–6 V), battery details, servo driver photo.
+- Mechanism photos; calibration of all 5 fingers.
+- ESL signer to validate every mapping.
+
 ## 2026-12-08: Independent review of the existing software
 **Done**
 - Re-read the architecture, protocol, gesture library, backend pipeline, and firmware safety path.

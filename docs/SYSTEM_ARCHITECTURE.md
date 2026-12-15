@@ -20,7 +20,7 @@
                                                      │ ESP32 firmware                           │
                                                      │  HTTP API → validate again → controller  │
                                                      │  control task 100 Hz: motion, e-stop btn │
-                                                     │  PCA9685 → 3 servos → tendons → fingers  │
+                                                     │  PCA9685 → 5 × MG995R → tendons → fingers│
                                                      └──────────────────────────────────────────┘
 ```
 
@@ -65,9 +65,11 @@ above it misbehaves.
 - **Thresholds.** Execute only at confidence ≥ 0.75. LLM self-reported confidence is
   not well calibrated, so treat it as a coarse filter. We should measure it on a
   labelled test set of real team messages (Phase 6).
-- **One meaning per message.** Messages with two intents return `ambiguous` and ask
-  the user to send one phrase. Executing a *sequence* of signs is a later feature; real
-  sign-language word order differs from Arabic text anyway.
+- **Sentences become sign sequences** (up to `MAX_SIGNS_PER_MESSAGE`, default 4), in the
+  order the meanings appear. Unperformable meanings are kept and reported as skipped. This is
+  sign-supported Arabic, not ESL grammar: real sign-language word order differs from Arabic text.
+- **Negation/question guard.** The rules tier never signs a message containing a negator or a
+  question mark (it would sign "مش كويس" as a thumbs-up). It defers to the LLM or refuses.
 - **Model.** Default `claude-opus-5-5`, set via `LLM_MODEL`. For this narrow
   classification task a smaller model such as `claude-haiku-5-5` is much cheaper and
   may be sufficient. Switching is a team decision, best made after measuring accuracy

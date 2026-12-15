@@ -10,9 +10,18 @@ MAX_TEXT_LENGTH = 500
 
 
 class InterpretationStatus(str, Enum):
-    SUCCESS = "success"  # a meaning was recognised AND a gesture is available
-    UNSUPPORTED = "unsupported"  # no meaning recognised, or recognised but not performable
-    AMBIGUOUS = "ambiguous"  # several different meanings detected in one message
+    SUCCESS = "success"  # at least one recognised meaning can be signed
+    UNSUPPORTED = "unsupported"  # no meaning recognised, or none of them is performable
+    AMBIGUOUS = "ambiguous"  # too many signs for one message (see max_signs_per_message)
+
+
+class SignStep(BaseModel):
+    """One meaning found in the message, in signing order."""
+
+    intent_id: str
+    intent_label_ar: str
+    gesture_id: str | None  # None -> recognised but this hand cannot perform it
+    reason_ar: str | None = None  # why it is skipped (when gesture_id is None)
 
 
 class Interpretation(BaseModel):
@@ -32,6 +41,9 @@ class Interpretation(BaseModel):
     reason: str | None = None
     reason_ar: str | None = None
     detected_intents: list[str] = Field(default_factory=list)
+    # The full sign sequence. intent_id / gesture_id above mirror the FIRST
+    # performable sign, for simple single-sign clients.
+    signs: list[SignStep] = Field(default_factory=list)
 
 
 class InterpretRequest(BaseModel):
@@ -73,4 +85,5 @@ class ExecutionResult(BaseModel):
 class MessageResult(BaseModel):
     request_id: str
     interpretation: Interpretation | None
-    execution: ExecutionResult
+    execution: ExecutionResult  # overall: completed only if every performable sign completed
+    steps: list[ExecutionResult] = Field(default_factory=list)  # one per executed sign

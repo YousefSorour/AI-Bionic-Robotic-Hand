@@ -30,7 +30,7 @@ backend's `DeviceClient` interface makes this a contained change.
 ```json
 { "device": "bionic-hand", "firmware": "0.1.0", "protocol": 1, "state": "idle",
   "uptime_ms": 123456, "actuators": 3, "current_command_id": null, "wifi_rssi": -58,
-  "calibrated": true, "driver_ok": true, "energized": false, "pose": [0,0,0] }
+  "calibrated": true, "driver_ok": true, "energized": false, "pose": [0,0,0,0,0] }
 ```
 `state` ∈ `idle | executing | estop | error`.
 
@@ -39,11 +39,11 @@ backend's `DeviceClient` interface makes this a contained change.
 { "command_id": "763493039f49508f91f722385e861e6b",
   "type": "execute_gesture",
   "gesture_id": "POINT_INDEX",
-  "frames": [ { "p": [0, 0, 100],   "move_ms": 600, "hold_ms": 0 },
-              { "p": [100, 0, 100], "move_ms": 500, "hold_ms": 2000 } ],
+  "frames": [ { "p": [0,   0, 100, 100, 100], "move_ms": 800, "hold_ms": 0 },
+              { "p": [100, 0, 100, 100, 100], "move_ms": 600, "hold_ms": 2000 } ],
   "return_to_rest": true }
 ```
-- `p` = flexion percent per actuator in library order `[thumb, index, others]`. **0 = open, 100 = closed.**
+- `p` = flexion percent per actuator in library order `[thumb, index, middle, ring, little]`. **0 = open, 100 = closed.**
   The firmware converts percent to pulse width using its own calibration, so **no
   message can command a pulse outside the calibrated range**.
 - Each frame: move to `p` over `move_ms` with smoothstep easing, then hold for `hold_ms`.
@@ -71,16 +71,24 @@ latches `state = estop`. All commands get `423` until a reset.
 ### `POST /api/v1/reset`
 Clears `estop`/`error` back to `idle`. Only do this after checking the hand is safe.
 
+## 3b. Sentences (several signs)
+
+A message such as "السلام عليكم، بحبك" becomes several signs. The backend sends **one command per
+sign**, waits for `completed`, then sends the next. It holds its device lock for the whole sentence,
+so no other message can interleave, and it stops at the first sign that does not complete.
+Each sign gets its own `request_id` suffix (`.0`, `.1`, …), so each has its own `command_id`,
+and duplicate protection still applies per sign. The wire protocol is unchanged.
+
 ## 4. Validation (enforced by BOTH backend and firmware)
 
 | Rule | Limit |
 |---|---|
 | Frames per command | 1–12 |
-| Positions | integers 0–100, exactly 3 |
+| Positions | integers 0–100, exactly 5 (one per finger) |
 | `move_ms` | 150–5000 |
 | `hold_ms` | 0–5000 |
 | Total of all frames | ≤ 20 000 ms |
-| Speed | a full 0→100 % travel must take ≥ 300 ms (proportional for smaller moves) |
+| Speed | a full 0→100 % travel must take ≥ 500 ms (proportional for smaller moves; protects fingers from the strong MG995R) |
 
 The limits live in `backend/app/config.py` and `esp32/include/config.h`. **Keep them identical.**
 

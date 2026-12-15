@@ -21,7 +21,7 @@ duplicate phrases...).
 1. Add the handshape to `gestures` with `linguistic_validation.status: "unverified"` and
    `mechanical_validation.status: "untested"`.
 2. Respect the limits: `move_ms` 150–5000, `hold_ms` ≤ 5000, ≤ 12 keyframes, total ≤ 20 s,
-   and a full 0→100 % change needs `move_ms` ≥ 300.
+   and a full 0→100 % change needs `move_ms` ≥ 500 (proportionally less for smaller moves).
 3. Link it from an intent, or add a new intent with phrases.
 4. Run the backend tests (`docs/TESTING.md` §1). They load the real library.
 5. Test it physically (`/do GESTURE_ID`), then update `mechanical_validation`.

@@ -17,7 +17,9 @@ Copy-Item .env.example .env     # then edit .env
 cd backend;  ..\.venv\Scripts\python.exe -m pytest -q;  cd ..
 .\.venv\Scripts\python.exe -m pytest -q telegram_bot\tests
 ```
-Expected: all tests pass (`80 passed` in `backend`, `5 passed` in `telegram_bot`, re-run 2026-12-08).
+Expected: all tests pass (`107 passed` in `backend`, `7 passed` in `telegram_bot`, re-run 2026-12-15).
+
+AI quality: `.\.venv\Scripts\python.exe ai_eval\evaluate.py` (rules only: 42/46 correct, 0 dangerous).
 These cover normalisation, phrase matching (including the "لا inside السلام" trap), LLM
 failure modes with a fake client, motion-limit validation, idempotency, busy/e-stop/
 offline/timeout handling, the HTTP client against the mock ESP32, and the API auth.
@@ -58,7 +60,7 @@ Dry run (AI only, never moves anything): `POST /api/v1/interpret` with `{"text":
 3. Message your bot. It replies with your numeric user ID and refuses you. Put that ID in
    `ALLOWED_TELEGRAM_USER_IDS` and restart the bot.
 4. Try: `السلام عليكم` (✅ executed), `شكراً` (❌ explained), `السلام عليكم شكرا` (asks for
-   one phrase), `/gestures`, `/status`, `/do FIST`, `/stop`, `/reset`.
+   both: greeting signed, thanks skipped with a reason), `/gestures`, `/status`, `/do FIST`, `/stop`, `/reset`.
 
 ## 5. Optional: LLM tier
 
@@ -82,6 +84,8 @@ says "Connecting...". Install the CP210x or CH340 USB driver if no COM port appe
 
 ## 7. Calibration (serial console): do this before any network gesture
 
+> The full, current procedure for five fingers is in [SETUP_GUIDE.md](SETUP_GUIDE.md) step 9. Summary:
+
 Precondition: Hardware Guide steps 1–5 done. **Start with the servo horn detached**,
 then repeat with the mechanism attached.
 
@@ -92,7 +96,7 @@ cal 0 1400 / 1300 ...  → step toward "finger open"; stop before binding/buzzin
                          note the value → open_us for actuator 0
 cal 0 1600 / 1700 ...  → step toward "finger closed"; note → closed_us
 relax
-(repeat for actuators 1 and 2)
+(repeat for actuators 1–4: index, middle, ring, little)
 ```
 `pose` is refused while `open_us == closed_us` (the shipped placeholder is 1500/1500).
 `cal` is the only motion command that works before those two numbers differ.
@@ -100,7 +104,7 @@ relax
    `closed_us` must be different and both inside `min_us`..`max_us`. Keep `min_us`/`max_us`
    a little outside open/closed, but still inside the safe mechanical range.
 2. Set `HAND_CALIBRATED 1`, rebuild, and flash.
-3. Test slowly: `pose 0 0 100`, `pose 100 0 100`, `pose 100 100 100`. Then from Telegram: `/do FIST`.
+3. Test slowly: `pose 0 0 100 100 100`, `pose 100 0 100 100 100`, `pose 100 100 100 100 100`. Then from Telegram: `/do FIST`.
 4. Record the values and observations in `docs/PROGRESS_LOG.md`.
 
 Press the **BOOT button** at any time for an emergency stop (servos go limp). Clear it with `reset`.
@@ -113,6 +117,8 @@ Press the **BOOT button** at any time for an emergency stop (servos go limp). Cl
 | Same message delivered twice (restart the bot while processing) | hand moves once |
 | Second message while moving | "busy" reply, no queued move |
 | BOOT button during a gesture | servos go limp; next message gets the e-stop reply |
+| Sentence `السلام عليكم، بحبك، تمام` | three signs in order; one ✅ line per sign |
+| BOOT button between two signs of a sentence | remaining signs not executed; reply marks them |
 | ESP32 unplugged | "hand not connected" reply within ~3 s |
 | Wi-Fi router off mid-gesture | gesture finishes and returns to rest |
 | Unsupported phrase | explanation; no movement |

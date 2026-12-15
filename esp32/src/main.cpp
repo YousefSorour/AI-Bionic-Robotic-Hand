@@ -48,7 +48,7 @@ static void controlTask(void*) {
                : (s.state == DeviceState::Estop || s.state == DeviceState::Error) ? ((now / 150) % 2)
                : wifi_manager::connected()                                ? ((now / 1000) % 10 == 0)
                                                                           : ((now / 500) % 2);
-    digitalWrite(STATUS_LED_PIN, led);
+    digitalWrite(STATUS_LED_PIN, led != (bool)STATUS_LED_ACTIVE_LOW);
 #endif
     vTaskDelayUntil(&lastWake, pdMS_TO_TICKS(CONTROL_PERIOD_MS));
   }
@@ -72,7 +72,14 @@ void setup() {
 
   wifi_manager::begin();
   http_api::begin();
+#if portNUM_PROCESSORS > 1
+  // Dual-core ESP32: keep motion control on the application core.
   xTaskCreatePinnedToCore(controlTask, "control", 4096, nullptr, 2, nullptr, 1);
+#else
+  // Single-core chips (ESP32-C3): there is no core 1. Priority 2 > loop() (1), so motion
+  // control still preempts network handling.
+  xTaskCreate(controlTask, "control", 4096, nullptr, 2, nullptr);
+#endif
   Serial.println("[boot] ready. Type `help` for the calibration console.");
 }
 

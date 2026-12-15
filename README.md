@@ -1,45 +1,80 @@
 # AI-Powered Bionic Robotic Hand
 
-A Telegram message (e.g. **"السلام عليكم"**) is interpreted by an AI pipeline, mapped to
-a pre-validated handshape from a gesture library, and performed by a 3-servo robotic
-hand driven by an ESP32.
+Send a Telegram message like **"السلام عليكم، بحبك"**. An AI pipeline works out what you
+mean, turns it into a sequence of sign-language handshapes from a curated library, and a
+five-finger robotic hand (ESP32 + 5 × MG995R servos) performs them one after another.
 
 ```
-Telegram → bot → FastAPI backend → AI agent (meaning) → gesture engine (movement) → ESP32 → servos
+Telegram ─► bot ─► FastAPI backend ─► AI (what is meant?) ─► gesture library (which handshape?) ─► ESP32 ─► 5 servos
+   ▲                                                                                                    │
+   └──────────────────────────── "✅ تم تنفيذ: تحية، بحبك" ◄── completion confirmed by the hand ◄──────┘
 ```
 
-> **Project status (Phase 1–4 software):** backend, bot and firmware are written and pass
-> their tests **in simulation**. Nothing has run on physical hardware yet. All gesture
-> meanings are **linguistically unverified**. See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+## What the AI does
 
-## Quick start (no hardware needed)
+- **Understands Arabic (including Egyptian dialect) and English.** It normalises spelling
+  variants, matches a phrase dictionary, and, for free-form text, asks Claude to choose meanings from a closed list.
+- **Turns a sentence into several signs**, in order (up to 4 per message).
+- **Refuses rather than guesses.** Negations ("مش كويس"), questions, unrelated text, and low-confidence
+  guesses do not move the hand, and the user is told why.
+- **Never controls motors directly.** The AI only outputs meaning IDs. Finger positions come from a
+  validated library and are checked again by the backend and by the ESP32.
+- **Is measured:** a labelled dataset scores accuracy and counts "dangerous" mistakes (currently 0).
 
+Details: **[docs/AI_PIPELINE.md](docs/AI_PIPELINE.md)**
+
+## Start here
+
+**→ [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)**: step by step from `git clone` to a signing hand:
+Python setup, `.env` secrets, creating the Telegram bot with BotFather, running everything with a
+simulated hand, flashing the ESP32, connecting it over Wi-Fi, calibrating the fingers, and troubleshooting.
+
+60-second version (no hardware needed):
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt -r telegram_bot\requirements.txt
-Copy-Item .env.example .env          # set BACKEND_API_KEY (and TELEGRAM_BOT_TOKEN for the bot)
-cd backend; ..\.venv\Scripts\python.exe -m pytest -q          # run tests
-..\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000   # backend, simulated hand
+Copy-Item .env.example .env
+.\.venv\Scripts\python.exe tools\try_ai.py          # type Arabic/English, see which signs it picks
 ```
-In a second terminal: `.\.venv\Scripts\python.exe -m telegram_bot.bot`
+
+## Project status
+
+| Part | Status |
+|---|---|
+| AI pipeline (rules + optional Claude), sentence → sign sequence | ✅ tested in simulation (107 backend tests); LLM tier tested with a fake client only |
+| Telegram bot | ✅ unit-tested; run against real Telegram by the team |
+| Backend ↔ ESP32 protocol | ✅ tested against a mock ESP32 over real HTTP |
+| ESP32 firmware (5 fingers, MG995R) | ✅ compiles; **not yet run on the physical hand** |
+| Finger calibration | ⬜ needs the assembled hand |
+| Sign-language validity | ⚠️ **every sign is unverified** until an Egyptian Sign Language signer checks it |
 
 ## Repository layout
 
 | Path | What |
 |---|---|
-| `backend/` | FastAPI app: AI pipeline, gesture engine, orchestrator, device clients, tests |
-| `telegram_bot/` | Telegram interface (python-telegram-bot v22) |
-| `esp32/` | PlatformIO firmware (Arduino framework) |
-| `gesture_library/` | `gestures.json`: actuators, handshapes, meanings, phrases |
+| `backend/app/services/` | **The AI**: `text_interpreter`, `intent_extractor` (rules), `llm_classifier` (Claude), `sign_translator`, `ai_agent`; plus `gesture_engine` and `orchestrator` |
+| `gesture_library/gestures.json` | Meanings, trigger phrases, and finger keyframes: the single source of truth |
+| `ai_eval/` | Labelled dataset + accuracy/safety evaluation |
+| `tools/try_ai.py` | Interactive console to test the AI |
 | `tools/mock_esp32.py` | Fake ESP32 over HTTP, for testing without hardware |
-| `docs/` | Architecture, hardware/wiring, protocol, gesture mapping, testing, plan, progress log |
+| `telegram_bot/` | Telegram interface (python-telegram-bot v22) |
+| `esp32/` | PlatformIO firmware (Arduino framework, PCA9685 driver) |
+| `docs/` | Setup, AI, hardware/wiring, gesture mapping, protocol, architecture, testing, plan, progress log |
 
-## Read these first
-1. [docs/HARDWARE_GUIDE.md](docs/HARDWARE_GUIDE.md): **before wiring anything**
-2. [docs/GESTURE_MAPPING.md](docs/GESTURE_MAPPING.md): what 3 servos can and cannot do
-3. [docs/TESTING.md](docs/TESTING.md): every command to run, with expected output
-4. [docs/SYSTEM_ARCHITECTURE.md](docs/SYSTEM_ARCHITECTURE.md) and [docs/COMMUNICATION_PROTOCOL.md](docs/COMMUNICATION_PROTOCOL.md)
+## Documentation
 
-## Secrets
-Real values live only in `.env` (repo root) and `esp32/include/secrets.h`; both are git-ignored.
-Never commit tokens, API keys, or Wi-Fi passwords.
+| Doc | Read it when |
+|---|---|
+| [SETUP_GUIDE](docs/SETUP_GUIDE.md) | Setting up from scratch |
+| [AI_PIPELINE](docs/AI_PIPELINE.md) | Working on understanding, vocabulary, the LLM, evaluation |
+| [HARDWARE_GUIDE](docs/HARDWARE_GUIDE.md) | **Before wiring anything**: power budget for 5 × MG995R, wiring, bring-up |
+| [GESTURE_MAPPING](docs/GESTURE_MAPPING.md) | What five fingers can and cannot express |
+| [COMMUNICATION_PROTOCOL](docs/COMMUNICATION_PROTOCOL.md) | Backend ↔ ESP32 HTTP API |
+| [SYSTEM_ARCHITECTURE](docs/SYSTEM_ARCHITECTURE.md) | How the pieces fit and why |
+| [TESTING](docs/TESTING.md) | Test commands and the integration checklist |
+
+## Safety and secrets
+
+- Real secrets live only in `.env` and `esp32/include/secrets.h`, both git-ignored. Never commit tokens, API keys, or Wi-Fi passwords.
+- Only Telegram users in `ALLOWED_TELEGRAM_USER_IDS` can move the hand.
+- Emergency stop: the ESP32 **BOOT** button, `/stop` in Telegram, or the servo power switch.

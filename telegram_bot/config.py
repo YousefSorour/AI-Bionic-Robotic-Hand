@@ -15,9 +15,9 @@ class BotSettings(BaseSettings):
     telegram_bot_token: SecretStr
     backend_url: str = "http://127.0.0.1:8000"
     backend_api_key: SecretStr
-    # Must exceed the backend's worst case: LLM (~20 s) + device checks/sends (~12 s)
-    # + longest legal gesture (20.6 s) + completion margin (3 s).
-    backend_timeout_s: float = 75.0
+    # Must exceed the backend's worst case: LLM (~20 s) + up to MAX_SIGNS_PER_MESSAGE (4)
+    # signs x (device checks/sends + gesture + return-to-rest + margin).
+    backend_timeout_s: float = 150.0
     # Comma-separated Telegram numeric user IDs. EMPTY = nobody may control the hand.
     allowed_telegram_user_ids: str = ""
     log_level: str = "INFO"

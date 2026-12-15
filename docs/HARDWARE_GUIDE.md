@@ -1,141 +1,150 @@
 # Hardware Guide
 
-> **Status: NOTHING here has been verified on your physical parts yet.**
-> Every value marked **VERIFY** is an assumption until we have the exact part
-> numbers or photos (see the checklist at the end). Do not wire the servo power
-> rail until Section 4 is complete.
+> **Status: nothing here has been verified on the physical parts yet.**
+> Values marked **VERIFY** are assumptions until we have the exact part numbers
+> or photos (checklist at the end). **Do not connect the servo power rail until
+> you have read Sections 2–4.** Five MG995R servos can draw more than 10 A;
+> wiring that is fine for small servos can overheat at that current.
 
-## 1. Components and what we know about them
+## 1. Components
 
-| Component | What we assume | Confidence | Why it matters |
+| Component | What we have / assume | Confidence | Why it matters |
 |---|---|---|---|
-| ESP32 board | Generic ESP32-WROOM-32 DevKit (30/38-pin), `board = esp32dev` | **VERIFY** | Pin numbers (I2C 21/22, BOOT button GPIO0, LED GPIO2) and the 5V/VIN input circuit differ between boards |
-| 3 × blue servos | TowerPro SG90 or a clone | **VERIFY** | Clones vary in pulse range, torque and current |
-| Servo driver board | PCA9685 16-channel I2C board (the most common "servo driver board") | **VERIFY** | If it is something else, the firmware driver changes (`SERVO_DRIVER` in `esp32/include/config.h`) |
-| 12 V battery | Unknown chemistry and capacity | **VERIFY** | Determines charging, protection, runtime, and the converter we need |
+| ESP32 board | **ESP32-C3** (team, 2026-12-15). Exact board (SuperMini / DevKitM-1 / XIAO) **VERIFY** | Chip confirmed | Single-core RISC-V, GPIO 0–21. Firmware environment and pins: `esp32/platformio.ini`, `esp32/include/config.h` (BOARD PINS block) |
+| 5 × servos | **TowerPro MG995R** (metal gear), one per finger | Model confirmed by the team; genuine vs clone **VERIFY** | Clones vary in pulse range, torque, current, and jitter |
+| Servo driver board | PCA9685 16-channel I2C board (the usual "servo driver board") | **VERIFY** | If it is something else, change `SERVO_DRIVER` in `esp32/include/config.h` |
+| Regulator | **LM2596 buck module** (team, 2026-12-15) | Confirmed | ❌ **Too small for the servos** (~2–3 A real vs ~12 A worst case). Keep it for the ESP32 + PCA9685 logic only; the servos need a separate ≥ 10 A regulator (Section 2) |
+| Battery / supply | 12 V battery (chemistry unknown) | **VERIFY** | Input to the regulator; sets runtime, charging, and protection needs |
 
-### SG90 (sources disagree — do not treat any one number as your part)
+### MG995R: what published sources say (they disagree)
 
-Checked 2026-12-08. The blue servos in the lab are **not confirmed** to be genuine TowerPro SG90s. Specs below are what published sources actually say. They do not all agree.
+No official TowerPro MG995R datasheet was found (searched 2026-12-15). Reseller and
+database listings often mix it up with its sibling, the MG996R:
 
-**Tower Pro product page, SG90 Analog** ([towerpro.com.tw/product/sg90-analog](https://towerpro.com.tw/product/sg90-analog/)):
-
-- Operating voltage printed in the specification list: **4.8 V only**. No 6 V rating on that page.
-- Stall torque: **1.8 kg·cm at 4.8 V**.
-- Speed in that same list: **0.12 s / 60° at 4.8 V**. The product table on the same page says **0.1 s / 60°**. The page contradicts itself. No current figure.
-
-**Tower Pro, SG90 Digital** ([towerpro.com.tw/product/sg90-7](https://towerpro.com.tw/product/sg90-7/)): speed **0.1 s / 60° at 4.8 V**, voltage still listed as 4.8 V. A 2021 reply from the site admin (a comment, not a datasheet) says operation current is about **0.5–2 A** and that **4.8–6 V is fine**. We do not design to a comment.
-
-**Distributor sheets for parts sold as "SG90"** (these are not Tower Pro documents, and clones use the same name):
-
-- One sheet (Kjell / Luxorparts 87897): 4.8–6 V, 1.8 kg·cm and 0.12 s/60° at 4.8 V, 2.4 kg·cm and 0.10 s/60° at 6 V, **current max < 600 mA**, pulse 1–2 ms.
-- Another sheet (Keyestudio-style): stall torque only **1.3 kg·cm at 4.8 V**, no-load current about 200 mA, **stall current ≤ 850 mA at 4.8 V**, pulse 500–2500 µs.
-
-**What we will do until the servo label is photographed:**
-
-- Regulate the servo rail to **5.0 V, measured with a multimeter before anything is connected**. 5.0 V is slightly above the printed Tower Pro 4.8 V line and inside the 4.8–6 V range on distributor sheets. **Do not set the converter to 6 V.**
-- Control signal: **50 Hz**. Start calibration inside **1000–2000 µs**. The firmware hard-clamps the calibration console to 500–2500 µs. Endpoints differ per unit, so each servo is calibrated.
-- Size the 5 V supply for **≥ 3 A continuous**. That covers three servos at the higher published clone stall (~0.85 A) with some margin. It does **not** cover 2 A × 3 if the manufacturer comment is literal. **Measure** one servo moving and stalled (Section 6) before running all three together.
-
-### PCA9685 board (Adafruit-style breakout)
-
-- **VCC** = chip logic supply (2.3–5.5 V). Connect to the ESP32 **3V3** pin so the I2C pull-ups and outputs are 3.3 V logic.
-- **V+** (green screw terminal) = **servo power only**, separate from logic. For this project that rail is **5.0 V measured**, not 6 V and never 12 V.
-- I2C address **0x40** with no address jumpers soldered.
-- **OE** (output enable) is active-low and pulled low on the board, so you can leave it unconnected.
-- NXP PCA9685 datasheet (Rev. 4, 16 April 2015): supply **2.3–5.5 V**. At power-on the LED outputs default to **logic LOW**, which is not the same as the "full off" register bit and is not high-impedance. Typical hobby boards pull **OE** low, so outputs are enabled. Our firmware writes the full-off bit (`setPWM(ch, 0, 4096)`) at boot and on emergency stop, so servos should sit with **no pulses**. Connect servo power only after `driver_ok=1`. Some boards still twitch at the moment V+ is applied; that is why bring-up starts with the horn off.
-
-## 2. Power budget
-
-| Load | Typical | Worst case (design for this) |
+| Spec | Published values | Notes |
 |---|---|---|
-| 3 × SG90 moving | ~0.2 A each no-load on one clone sheet; unknown on ours | **~2.6 A** if each stalls at 0.85 A (highest clone-sheet figure). A Tower Pro comment claims up to ~2 A each — **unverified**, so measure |
-| ESP32 DevKit with Wi-Fi | ~100 mA | **~0.5 A** short peaks during radio transmit |
+| Operating voltage | **4.8–7.2 V** (servo database); 4.8–6.6 V on some MG995 listings | We will **never exceed 6.0 V** |
+| Stall torque | 8.5 kg·cm @ 4.8 V / 10 kg·cm @ 6 V (one sheet); 13–15 kg·cm on others | Strong enough to snap a printed finger or tendon |
+| Speed | about 0.2 s/60° (no load) | Hence the 500 ms minimum for a full sweep in the firmware |
+| Running current | 0.5–0.9 A @ 6 V (MG996R listing) | **Estimate**: measure yours |
+| **Stall current** | **about 2.5 A @ 6 V** (MG996R listing; no MG995R figure found) | **Estimate**: design for it, then measure |
+| Control | 50 Hz, about 1000–2000 µs (many units accept 500–2500 µs) | Endpoints vary per unit, so each servo is calibrated |
+
+## 2. Power budget: the most important section
+
+| Load | Typical (moving) | Worst case (design for this) |
+|---|---|---|
+| 5 × MG995R | 2.5–4.5 A (5 × 0.5–0.9 A) | **~12.5 A** (all five stalled, e.g. a fist pressing on something) |
+| ESP32 DevKit + Wi-Fi | ~0.1 A | ~0.5 A peaks |
 | PCA9685 logic | < 10 mA | < 10 mA |
 
-**Design target for the servo rail: 5.0 V (multimeter, unloaded, before connecting the board) at ≥ 3 A continuous.**
-A rail that sags under stall current causes servo jitter and, if it is shared with the
-ESP32, brown-out resets in the middle of a gesture. If the measured stall current of one servo is above about 0.8 A, stop and resize the supply before connecting the other two.
+**The servo regulator must deliver 5.0–6.0 V at ≥ 10 A continuous (≥ 15 A peak).**
 
-## 3. Rules that protect your parts
+| Regulator type | Rated current | Enough for 5 × MG995R? |
+|---|---|---|
+| LM2596 "3 A" buck module | ~2–3 A realistic | ❌ **No**: browns out as soon as 2–3 servos move together |
+| XL4015 "5 A" buck module | ~4–5 A with a heatsink | ⚠️ Only for testing 1–2 servos at a time |
+| 7805 / AMS1117 linear regulator | 1–1.5 A | ❌ **Never** for servos (overheats instantly) |
+| 12 V→5 V/6 V buck rated **20 A / 300 W** | 15–20 A | ✅ Recommended |
+| RC "UBEC/SBEC" **10 A+**, 5–6 V selectable | 10–15 A | ✅ Good, compact |
 
-1. **Never connect 12 V to a servo, the PCA9685 V+ terminal, the PCA9685 VCC pin, or any ESP32 pin.** The strictest published SG90 rating is 4.8 V; several distributor sheets allow up to 6 V. Until the exact servo is identified, the servo rail stays at **5.0 V measured**. 12 V destroys these parts.
-2. **Never power the servos from the ESP32's 3V3 or 5V/VIN pins.** The ESP32's regulator and the USB port cannot supply servo stall currents.
-3. **ESP32 GPIOs are 3.3 V only.** Nothing above 3.3 V may reach a GPIO.
-4. **All grounds must be connected together**: battery/buck GND, PCA9685 GND, ESP32 GND. Without a common ground the PWM signal has no reference, and servos twitch randomly.
-5. **Check polarity twice** on the buck output, the V+ terminal and the capacitor. Reversed polarity destroys servos and electrolytic capacitors.
-6. **Set the buck converter's output with a multimeter before connecting anything to it.** Adjustable modules often ship set to a random voltage.
+**Your regulator is an LM2596, so use two regulators:**
 
-## 4. Recommended power architecture
+| Rail | Regulator | Feeds | Current |
+|---|---|---|---|
+| Logic rail | your **LM2596**, set to **5.0 V** | ESP32-C3 **5V** pin (the ESP32's own 3.3 V then feeds PCA9685 VCC) | < 0.5 A ✅ |
+| Servo rail | **new** 5–6 V regulator, **≥ 10 A** (20 A/300 W buck or 10 A+ UBEC) | servo power bus → 5 × MG995R red/brown wires | up to ~12 A |
+
+Both regulators take their input from the 12 V battery (through the fuse), and **all grounds are
+connected together**. Separating the rails also keeps servo current spikes from resetting the
+ESP32. **The new regulator is a purchase, so confirm with the team first.** Until you have it, test
+**one servo at a time** from the LM2596 (set to 5.0 V).
+
+**From the 12 V side:** 5 servos × 2.5 A × 6 V ≈ 75 W, about **7 A from a 12 V battery**
+at full stall (buck efficiency ~90%). A small 12 V 1.2 Ah lead-acid or AA pack will sag hard.
+Expect short runtimes and check the battery's maximum discharge current.
+
+## 3. Rules that protect your parts (and you)
+
+1. **Never connect 12 V to a servo, the PCA9685, or any ESP32 pin.** MG995R maximum is about 6–7 V.
+2. **Never power servos from the ESP32's 3V3 or 5V/VIN pins**, or from a laptop USB port.
+3. **ESP32 GPIOs are 3.3 V only.**
+4. **Common ground:** regulator GND, PCA9685 GND, and ESP32 GND must be connected.
+5. **Set the regulator output with a multimeter before connecting anything** (5.0 V to start).
+6. **Use thick wire for the servo power bus:** at least **18 AWG (0.75 mm²)**, 16 AWG (1.5 mm²) preferred,
+   from the regulator to the servo power bus. Thin jumper wires overheat at 10 A.
+7. **Fuse the battery** (e.g. 10 A blade fuse on the 12 V line) and add a **power switch** on the
+   servo rail. The switch is your **hardware emergency stop**: it works even if the software hangs.
+8. **Keep fingers, hair, and loose cables clear** of the mechanism during tests. An MG995R
+   at stall does not stop for a finger.
+
+## 4. Wiring
 
 ```
- 12 V battery ──[fuse 3–5 A]──[switch]──► Buck converter 12V→5V (≥3 A cont.)
-                                               │ 5.0 V          │ GND
-                                               ▼                ▼
-                                   PCA9685 V+ terminal    PCA9685 GND terminal ──┐
-                                   + 470–1000 µF / ≥10 V  capacitor across V+/GND│
-                                                                                 │
- Laptop USB ──► ESP32 DevKit (powered by USB during development)                 │
-                 3V3 ──► PCA9685 VCC                                             │
-                 GND ──► PCA9685 GND ◄── COMMON GROUND ──────────────────────────┘
-                 GPIO21 (SDA) ──► PCA9685 SDA
-                 GPIO22 (SCL) ──► PCA9685 SCL
+ 12 V battery ──[10 A fuse]──[switch]──► Regulator IN+ / IN−
+                                           │ OUT+ 5.0–6.0 V (≥10 A)        │ OUT− (GND)
+                                           ▼  thick wire (≥18 AWG)         ▼
+                    ┌──────────── SERVO POWER BUS (terminal strip / Wago / bus bar) ─────────┐
+                    │  + 1000–2200 µF / ≥16 V electrolytic across + and −  (mind polarity!)  │
+                    │  red wires of servos 0–4 ◄── +            brown wires of servos 0–4 ◄── − │
+                    └───────────────────────────────────────────────────────────────────────┘
+                                                                     │ GND
+ Laptop USB or LM2596 5.0 V (5V pin) ──► ESP32-C3                     │
+                 3V3 ─────────► PCA9685 VCC                          │
+                 GND ─────────► PCA9685 GND ◄─── COMMON GROUND ──────┘
+                 GPIO6 (SDA)  ► PCA9685 SDA      ESP32-C3 defaults (config.h BOARD PINS).
+                 GPIO7 (SCL)  ► PCA9685 SCL      Classic ESP32: GPIO21 / GPIO22.
 
- Servo connectors on PCA9685 channels 0 (thumb), 1 (index), 2 (others):
-   brown/black = GND, red = V+, orange/yellow = signal (PWM)
+ Servo SIGNAL wires (orange/yellow) → PCA9685 PWM pins:
+   ch 0 = thumb · ch 1 = index · ch 2 = middle · ch 3 = ring · ch 4 = little
 ```
 
-**Buck converter choice.** Pick a module rated **≥ 3 A continuous at 5 V** with real
-margin, e.g. an XL4015-based "5 A" module or a 5 V / 3 A+ UBEC (the type used in
-RC models). Small LM2596 modules are often marketed as 3 A but in practice handle
-about 2 A without a heatsink, which is marginal for three stalled servos.
-**Ask before buying**: we will pick the exact module together once the battery is identified.
+**ESP32-C3 pin rules.** Use **GPIO 6 (SDA) and 7 (SCL)** unless you already wired others. Then put
+your pins in the BOARD PINS block of `esp32/include/config.h`. **Avoid GPIO 2, 8, 9** (strapping
+pins; 9 is the BOOT button used as the emergency stop, 8 is the LED on SuperMini boards),
+**12–17** (flash), and **18–19** (USB). Many tutorials put I2C on GPIO 8/9. On this project the build
+**refuses to compile** if an I2C pin is the BOOT/e-stop pin, because pressing BOOT would corrupt I2C.
 
-**Bulk capacitor.** A 470–1000 µF electrolytic (16 V rating recommended) across V+
-and GND at the PCA9685 terminal absorbs the current spikes when servos start moving.
-Many PCA9685 boards have a footprint for it. **Mind the polarity stripe (−).**
+**Why the servo power goes to a separate bus, not through the PCA9685 V+ terminal.** Hobby
+PCA9685 boards carry V+ to the 16 servo headers through thin PCB traces and a small
+screw terminal. They are designed for small servos and a few amps, not 10 A+. Use the
+PCA9685 for **signals only**. Plug each servo's 3-pin connector into its channel, but feed
+power from the bus: cut or re-pin the red/brown wires to the bus, or use a servo power
+distribution board. If you must use the V+ terminal for early tests, run **one servo at a
+time** and feel the board for heat.
 
-**Fuse and switch.** A fuse at the battery protects against shorts. A battery can
-deliver far more current than a wire can survive. A physical switch on the servo
-rail is your **hardware emergency stop**: it cuts servo power no matter what the
-software is doing.
+**Signal ground:** each servo's brown wire already goes to the common ground, so its signal
+has a reference. Do not leave the PCA9685 GND unconnected from the bus.
 
-**Powering the ESP32 from the battery later (untethered demo).** Use the same 5 V
-rail (or a second small buck) into the DevKit's **5V/VIN** pin. **Do not connect USB
-and VIN at the same time** until you have checked your board's schematic: some
-boards lack the diode that prevents back-feeding your laptop's USB port.
+**Powering the ESP32 without the laptop (demo):** use a separate small 5 V supply, or a second
+5 V output into the DevKit **5V/VIN** pin. **Do not connect USB and VIN at the same time** unless
+your board's schematic shows a protection diode.
 
-**About the 12 V battery.** It is usable through the buck converter. Tell us its type:
-- **Lead-acid (SLA) 12 V**: robust, heavy, needs an SLA charger.
-- **Li-ion/LiPo "12 V" (3S, 9.0–12.6 V)**: needs a BMS / low-voltage cutoff. Over-discharging below about 3.0 V per cell permanently damages it.
-- **8 × AA pack**: fine for short demos.
+**If there is no PCA9685** (servo signals straight to the ESP32): set `SERVO_DRIVER_GPIO` in
+`config.h` and use GPIO **25, 26, 27, 32, 33**. MG995R signal inputs usually accept 3.3 V logic,
+but **VERIFY** this on yours (some clones need ~4 V). Power still comes from the bus.
 
-A **5–6 V source** (4 × NiMH AA = 4.8 V, or a 5 V / 3 A wall adapter for bench work)
-avoids the converter entirely. Consider this for bench calibration.
+## 5. Bring-up procedure (in this order, do not skip steps)
 
-## 5. Signal wiring alternatives
+1. **ESP32 alone on USB.** Flash the firmware (`docs/SETUP_GUIDE.md` step 7). The serial monitor shows the boot banner.
+2. **Add PCA9685 logic only** (VCC from the ESP32 **3V3** pin, GND, SDA, SCL; **no servo power, no servos**). Run `status` in the serial console and expect `driver_ok=1`.
+3. **Regulator alone:** set it to **5.0 V** with a multimeter, no load.
+4. **Build the power bus** with the capacitor, fuse, and switch. Check polarity with the multimeter.
+5. **Connect ONE servo with nothing attached to its horn.** Switch the servo power on. Use the
+   calibration console to move it gently (`cal 0 1500`, `cal 0 1400`, …).
+6. **Measure current** (multimeter in series on the 5 V line, 10 A range) while it moves and
+   while you briefly stall the horn **with a tool, not your fingers**. Record it in `docs/PROGRESS_LOG.md`.
+   If one servo stalls above about 3 A, stop and re-check the supply sizing.
+7. Repeat for each servo. Then attach the tendons and **calibrate each finger** (SETUP_GUIDE step 9).
+8. Only then set `HAND_CALIBRATED 1` and test gestures, starting with `pose` on the serial console.
 
-If the "servo driver board" turns out **not** to be a PCA9685, the firmware also
-supports servos wired directly to ESP32 GPIOs (`SERVO_DRIVER_GPIO` in `config.h`) using
-the ESP32's LEDC PWM hardware. Use output-capable pins that are not strapping or
-flash pins, e.g. **GPIO 25, 26, 27**. Servo **power** still comes from the 5 V buck,
-never from the ESP32, and grounds must still be common.
+## 6. Information we still need from you
 
-## 6. Bring-up procedure (do it in this order)
-
-1. **ESP32 alone on USB.** Flash the firmware (see `docs/TESTING.md`). The serial monitor should show the boot banner.
-2. **Add the PCA9685 logic only** (VCC/GND/SDA/SCL, **no V+ power, no servos**). Run `status` in the serial console: you should see `driver_ok=1`. If it shows `driver_ok=0`, check the wiring before continuing.
-3. **Set the buck converter to 5.0 V** with a multimeter, with no load attached.
-4. **Connect V+ and GND to the PCA9685 terminal** (capacitor fitted, common ground checked). Still no servos.
-5. **Connect ONE servo, with no horn or linkage attached.** Use the calibration console (`docs/TESTING.md`) to sweep it gently. Listen for buzzing at the ends.
-6. **Measure current** (multimeter in series on the 5 V line, 10 A range) while the servo moves and while you gently stall the horn with your fingers. Record the values in `docs/PROGRESS_LOG.md`.
-7. Repeat for each servo, then attach the mechanism and calibrate each actuator's open/closed pulses.
-
-## 7. Information we still need from you
-
-- [ ] Photo of the ESP32 board (both sides) and any text on the metal module can.
-- [ ] Photo of the servo driver board (both sides), especially chip markings and labels.
-- [ ] Photo or label of the servos (exact model text).
-- [ ] Battery label: chemistry, voltage, capacity (mAh/Ah), and whether it has a BMS.
-- [ ] Photos or a video of the mechanical hand: how tendons, linkages, or gears connect each servo to the fingers.
-- [ ] Do you have a multimeter? A 5 V / 3 A wall adapter?
+- [x] Regulator: LM2596 (logic rail only). **Servo regulator ≥ 10 A still needed.**
+- [ ] **Battery:** label (chemistry, voltage, capacity in Ah, max discharge current, BMS or not).
+- [ ] **Servo driver board:** photo (both sides), especially chip markings.
+- [ ] **ESP32-C3 board name** (SuperMini? DevKitM-1? XIAO?) and **which GPIOs SDA/SCL are wired to**.
+- [ ] **Servos:** photo of one label, to confirm genuine TowerPro MG995R or a clone.
+- [ ] **Hand mechanism:** photo or video of how each servo pulls its finger (tendons? horn length?
+      return springs/elastics?).
+- [ ] Do you have a multimeter that measures 10 A DC?

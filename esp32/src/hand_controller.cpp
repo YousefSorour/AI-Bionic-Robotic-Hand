@@ -149,7 +149,7 @@ HealthSnapshot HandController::snapshot() {
   HealthSnapshot s{};
   s.state = state_;
   copyStr(s.current_id, currentId_, sizeof(s.current_id));
-  s.calibrated = HAND_CALIBRATED;
+  s.calibrated = HAND_CALIBRATED && calibrationPulsesValid();
   s.driver_ok = driverOk_;
   s.energized = motion_.output()->anyEnergized();
   motion_.currentPose(s.pose);
