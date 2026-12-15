@@ -2,16 +2,117 @@
 
 #include <ArduinoJson.h>
 #include <WebServer.h>
+#include <WiFi.h>
 
 #include "config.h"
 #include "hand_controller.h"
-#include "secrets.h"
 #include "wifi_manager.h"
 
 namespace http_api {
 namespace {
 WebServer server(80);
 const char* HEADER_KEYS[] = {"X-Device-Token"};
+
+const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bionic Hand Wi-Fi Setup</title>
+<style>
+  body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:16px}
+  .card{max-width:440px;margin:0 auto;background:#1e293b;border-radius:14px;padding:20px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+  h1{font-size:20px;margin:0 0 6px}
+  .sub{color:#94a3b8;font-size:13px;margin:0 0 16px}
+  label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+  input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#f8fafc;font-size:15px}
+  button{width:100%;padding:12px;margin-top:16px;border:0;border-radius:10px;background:#3b82f6;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+  button.sec{background:#334155;margin-top:8px;font-size:13px;padding:9px}
+  .nets{margin:10px 0;display:flex;flex-direction:column;gap:6px}
+  .net{display:flex;justify-content:space-between;padding:8px 10px;background:#0f172a;border:1px solid #334155;border-radius:8px;cursor:pointer;font-size:13px}
+  .msg{margin-top:12px;padding:10px;border-radius:8px;background:#0f172a;font-size:13px;display:none}
+  .ok{border:1px solid #22c55e;color:#86efac}
+  .err{border:1px solid #ef4444;color:#fca5a5}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>AI Bionic Hand Setup</h1>
+  <p class="sub">Connect the robotic arm to Wi-Fi and optionally link your Vercel control URL.</p>
+  <button type="button" class="sec" onclick="scan()">Scan Wi-Fi Networks</button>
+  <div id="nets" class="nets"></div>
+  <form onsubmit="return save(event)">
+    <label>Wi-Fi Name (SSID)</label>
+    <input id="ssid" required maxlength="32" placeholder="e.g. MyWiFi">
+    <label>Wi-Fi Password</label>
+    <input id="pass" type="password" maxlength="64" placeholder="Leave empty if open network">
+    <label>Vercel Control URL (optional)</label>
+    <input id="cloud" type="url" maxlength="160" placeholder="https://your-app.vercel.app">
+    <label>Device Token (leave blank to keep current)</label>
+    <input id="tok" type="password" maxlength="64" placeholder="Keep existing token">
+    <button type="submit">Save &amp; Connect</button>
+  </form>
+  <div id="msg" class="msg"></div>
+</div>
+<script>
+async function loadCurrent(){
+  try{
+    const r = await fetch('/api/wifi/status');
+    const d = await r.json();
+    if(d.ssid) document.getElementById('ssid').value = d.ssid;
+    if(d.cloud_url) document.getElementById('cloud').value = d.cloud_url;
+    if(d.connected) show('Connected to '+d.ssid+' ('+d.ip+')', true);
+  }catch(e){}
+}
+async function scan(){
+  const box = document.getElementById('nets');
+  box.innerHTML = '<div class="net">Scanning...</div>';
+  try{
+    const r = await fetch('/api/wifi/scan');
+    const d = await r.json();
+    box.innerHTML = '';
+    (d.networks||[]).forEach(n=>{
+      const el = document.createElement('div');
+      el.className = 'net';
+      el.innerHTML = '<span>'+escapeHtml(n.ssid)+'</span><span>'+n.rssi+' dBm</span>';
+      el.onclick = ()=>{ document.getElementById('ssid').value = n.ssid; };
+      box.appendChild(el);
+    });
+    if(!d.networks || !d.networks.length) box.innerHTML = '<div class="net">No networks found</div>';
+  }catch(e){ box.innerHTML = '<div class="net">Scan failed</div>'; }
+}
+async function save(ev){
+  ev.preventDefault();
+  show('Saving and connecting...', true);
+  const body = {
+    ssid: document.getElementById('ssid').value,
+    password: document.getElementById('pass').value,
+    cloud_url: document.getElementById('cloud').value,
+    device_token: document.getElementById('tok').value
+  };
+  try{
+    const r = await fetch('/api/wifi/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const d = await r.json();
+    if(r.ok){
+      show('Saved! Connecting to "'+body.ssid+'". Check the status or your Vercel dashboard in ~10s.', true);
+      setTimeout(loadCurrent, 5000);
+    } else {
+      show(d.message || d.error || 'Failed to save', false);
+    }
+  }catch(e){ show('Request failed: '+e, false); }
+  return false;
+}
+function show(txt, ok){
+  const m = document.getElementById('msg');
+  m.textContent = txt;
+  m.className = 'msg ' + (ok ? 'ok' : 'err');
+  m.style.display = 'block';
+}
+function escapeHtml(s){ return s.replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+loadCurrent();
+</script>
+</body>
+</html>)rawliteral";
 
 void sendJson(int code, const JsonDocument& doc) {
   String body;
@@ -29,8 +130,8 @@ void sendError(int code, const char* error, const char* message = nullptr) {
 // Constant-time comparison so the token cannot be guessed byte by byte from timing.
 bool authorized() {
   const String provided = server.header("X-Device-Token");
-  const char* expected = DEVICE_TOKEN;
-  size_t n = strlen(expected);
+  const String expected = wifi_manager::deviceToken();
+  size_t n = expected.length();
   if (provided.length() != n || n == 0) {
     sendError(401, "unauthorized");
     return false;
@@ -51,48 +152,78 @@ void fillRecord(JsonDocument& doc, const CommandRecord& r) {
   else doc["error"] = nullptr;
 }
 
-// Strict parse: every field type and range is checked BEFORE narrowing to small ints.
-const char* parseCommand(const JsonDocument& doc, Command& cmd) {
-  if (!(doc["type"].is<const char*>()) || strcmp(doc["type"].as<const char*>(), "execute_gesture") != 0)
-    return "bad_type";
-  if (!doc["command_id"].is<const char*>()) return "bad_command_id";
-  const char* id = doc["command_id"];
-  size_t idLen = strlen(id);
-  if (idLen < 1 || idLen > COMMAND_ID_MAX) return "bad_command_id";
-  for (size_t i = 0; i < idLen; i++)
-    if (!(isalnum((unsigned char)id[i]) || id[i] == '-' || id[i] == '_')) return "bad_command_id";
-  strcpy(cmd.id, id);
+bool portalAllowed() {
+  if (wifi_manager::portalActive()) return true;
+  sendError(403, "portal_closed", "Open portal via serial (`wifi portal`) or POST /api/v1/wifi/portal");
+  return false;
+}
 
-  const char* gid = doc["gesture_id"].is<const char*>() ? doc["gesture_id"].as<const char*>() : "";
-  strncpy(cmd.gesture_id, gid, GESTURE_ID_MAX);
-  cmd.gesture_id[GESTURE_ID_MAX] = '\0';
+void handlePortalPage() {
+  if (!portalAllowed()) return;
+  server.send_P(200, "text/html; charset=utf-8", PORTAL_HTML);
+}
 
-  if (!doc["return_to_rest"].isNull() && !doc["return_to_rest"].is<bool>()) return "bad_return_to_rest";
-  cmd.return_to_rest = doc["return_to_rest"].is<bool>() ? doc["return_to_rest"].as<bool>() : true;
+void handlePortalRedirect() {
+  if (!wifi_manager::portalActive()) return sendError(404, "not_found");
+  server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/wifi", true);
+  server.send(302, "text/plain", "");
+}
 
-  if (!doc["frames"].is<JsonArrayConst>()) return "bad_frames";
-  JsonArrayConst frames = doc["frames"].as<JsonArrayConst>();
-  if (frames.size() < 1 || frames.size() > MAX_FRAMES) return "bad_frame_count";
-  cmd.frame_count = 0;
-  for (JsonVariantConst fv : frames) {
-    Frame& f = cmd.frames[cmd.frame_count++];
-    if (!fv["p"].is<JsonArrayConst>()) return "bad_positions";
-    JsonArrayConst p = fv["p"].as<JsonArrayConst>();
-    if (p.size() != ACTUATOR_COUNT) return "bad_actuator_count";
-    uint8_t a = 0;
-    for (JsonVariantConst v : p) {
-      if (!v.is<int>()) return "bad_positions";
-      int value = v.as<int>();
-      if (value < 0 || value > 100) return "position_out_of_range";
-      f.p[a++] = (uint8_t)value;
-    }
-    if (!fv["move_ms"].is<int>() || !fv["hold_ms"].is<int>()) return "bad_timing";
-    int move = fv["move_ms"].as<int>(), hold = fv["hold_ms"].as<int>();
-    if (move < 0 || move > 60000 || hold < 0 || hold > 60000) return "bad_timing";
-    f.move_ms = (uint16_t)move;
-    f.hold_ms = (uint16_t)hold;
+void handleWifiStatus() {
+  if (!portalAllowed()) return;
+  JsonDocument doc;
+  doc["ssid"] = wifi_manager::currentSsid();
+  doc["cloud_url"] = wifi_manager::cloudUrl();
+  doc["connected"] = wifi_manager::connected();
+  doc["ip"] = wifi_manager::localIpString();
+  doc["portal"] = wifi_manager::portalActive();
+  sendJson(200, doc);
+}
+
+void handleWifiScan() {
+  if (!portalAllowed()) return;
+  int n = WiFi.scanNetworks(false, false);
+  JsonDocument doc;
+  JsonArray arr = doc["networks"].to<JsonArray>();
+  for (int i = 0; i < n && i < 15; i++) {
+    String s = WiFi.SSID(i);
+    if (s.isEmpty()) continue;
+    JsonObject o = arr.add<JsonObject>();
+    o["ssid"] = s;
+    o["rssi"] = WiFi.RSSI(i);
   }
-  return nullptr;  // range rules (speed, totals) are checked by HandController::submit
+  WiFi.scanDelete();
+  sendJson(200, doc);
+}
+
+void handleWifiSave() {
+  if (!portalAllowed()) return;
+  const String& body = server.arg("plain");
+  if (body.length() == 0 || body.length() > MAX_BODY_BYTES) return sendError(400, "bad_body_size");
+  JsonDocument doc;
+  if (deserializeJson(doc, body)) return sendError(400, "invalid_json");
+  String ssid = doc["ssid"] | "";
+  String pass = doc["password"] | "";
+  String cloud = doc["cloud_url"] | "";
+  String tok = doc["device_token"] | "";
+  if (!wifi_manager::saveConfig(ssid, pass, cloud, tok)) {
+    return sendError(400, "invalid_wifi_config", "SSID required (1-32 chars), valid lengths");
+  }
+  wifi_manager::scheduleConnect(800);
+  JsonDocument out;
+  out["saved"] = true;
+  out["ssid"] = wifi_manager::currentSsid();
+  sendJson(200, out);
+}
+
+void handleOpenPortalApi() {
+  if (!authorized()) return;
+  wifi_manager::startPortal();
+  JsonDocument out;
+  out["portal"] = true;
+  out["ap_ssid"] = WIFI_AP_SSID;
+  out["ap_ip"] = WiFi.softAPIP().toString();
+  sendJson(200, out);
 }
 
 void handleHealth() {
@@ -110,6 +241,7 @@ void handleHealth() {
   doc["calibrated"] = s.calibrated;
   doc["driver_ok"] = s.driver_ok;
   doc["energized"] = s.energized;
+  doc["cloud_configured"] = !wifi_manager::cloudUrl().isEmpty();
   JsonArray pose = doc["pose"].to<JsonArray>();
   for (uint8_t a = 0; a < ACTUATOR_COUNT; a++) pose.add(s.pose[a]);
   if (s.last_error[0]) doc["last_error"] = s.last_error;
@@ -176,14 +308,73 @@ void handleReset() {
 }
 }  // namespace
 
+// Strict parse: every field type and range is checked BEFORE narrowing to small ints.
+const char* parseCommand(const JsonDocument& doc, Command& cmd) {
+  if (!(doc["type"].is<const char*>()) || strcmp(doc["type"].as<const char*>(), "execute_gesture") != 0)
+    return "bad_type";
+  if (!doc["command_id"].is<const char*>()) return "bad_command_id";
+  const char* id = doc["command_id"];
+  size_t idLen = strlen(id);
+  if (idLen < 1 || idLen > COMMAND_ID_MAX) return "bad_command_id";
+  for (size_t i = 0; i < idLen; i++)
+    if (!(isalnum((unsigned char)id[i]) || id[i] == '-' || id[i] == '_')) return "bad_command_id";
+  strcpy(cmd.id, id);
+
+  const char* gid = doc["gesture_id"].is<const char*>() ? doc["gesture_id"].as<const char*>() : "";
+  strncpy(cmd.gesture_id, gid, GESTURE_ID_MAX);
+  cmd.gesture_id[GESTURE_ID_MAX] = '\0';
+
+  if (!doc["return_to_rest"].isNull() && !doc["return_to_rest"].is<bool>()) return "bad_return_to_rest";
+  cmd.return_to_rest = doc["return_to_rest"].is<bool>() ? doc["return_to_rest"].as<bool>() : true;
+
+  if (!doc["frames"].is<JsonArrayConst>()) return "bad_frames";
+  JsonArrayConst frames = doc["frames"].as<JsonArrayConst>();
+  if (frames.size() < 1 || frames.size() > MAX_FRAMES) return "bad_frame_count";
+  cmd.frame_count = 0;
+  for (JsonVariantConst fv : frames) {
+    Frame& f = cmd.frames[cmd.frame_count++];
+    if (!fv["p"].is<JsonArrayConst>()) return "bad_positions";
+    JsonArrayConst p = fv["p"].as<JsonArrayConst>();
+    if (p.size() != ACTUATOR_COUNT) return "bad_actuator_count";
+    uint8_t a = 0;
+    for (JsonVariantConst v : p) {
+      if (!v.is<int>()) return "bad_positions";
+      int value = v.as<int>();
+      if (value < 0 || value > 100) return "position_out_of_range";
+      f.p[a++] = (uint8_t)value;
+    }
+    if (!fv["move_ms"].is<int>() || !fv["hold_ms"].is<int>()) return "bad_timing";
+    int move = fv["move_ms"].as<int>(), hold = fv["hold_ms"].as<int>();
+    if (move < 0 || move > 60000 || hold < 0 || hold > 60000) return "bad_timing";
+    f.move_ms = (uint16_t)move;
+    f.hold_ms = (uint16_t)hold;
+  }
+  return nullptr;  // range rules (speed, totals) are checked by HandController::submit
+}
+
 void begin() {
   server.collectHeaders(HEADER_KEYS, 1);
+  // Protocol v1 LAN API
   server.on("/api/v1/health", HTTP_GET, handleHealth);
   server.on("/api/v1/commands", HTTP_POST, handleCommand);
   server.on("/api/v1/command", HTTP_GET, handleCommandStatus);
   server.on("/api/v1/stop", HTTP_POST, handleStop);
   server.on("/api/v1/reset", HTTP_POST, handleReset);
-  server.onNotFound([] { sendError(404, "not_found"); });
+  server.on("/api/v1/wifi/portal", HTTP_POST, handleOpenPortalApi);
+
+  // Captive portal (active when SoftAP setup mode is open)
+  server.on("/", HTTP_GET, handlePortalPage);
+  server.on("/wifi", HTTP_GET, handlePortalPage);
+  server.on("/api/wifi/status", HTTP_GET, handleWifiStatus);
+  server.on("/api/wifi/scan", HTTP_GET, handleWifiScan);
+  server.on("/api/wifi/save", HTTP_POST, handleWifiSave);
+  server.on("/generate_204", HTTP_GET, handlePortalRedirect);
+  server.on("/hotspot-detect.html", HTTP_GET, handlePortalRedirect);
+  server.on("/fwlink", HTTP_GET, handlePortalRedirect);
+  server.on("/connecttest.txt", HTTP_GET, handlePortalRedirect);
+  server.on("/ncsi.txt", HTTP_GET, handlePortalRedirect);
+
+  server.onNotFound(handlePortalRedirect);
   server.begin();
   Serial.println("[http] listening on port 80");
 }

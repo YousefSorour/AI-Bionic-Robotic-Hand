@@ -1,0 +1,355 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import gesturesLibrary from "@/data/gestures.json";
+import type { ActivityEvent, DeviceHealth, GestureDef } from "@/lib/types";
+
+export interface GestureItem {
+  gesture_id: string;
+  name_ar: string;
+  name_en: string;
+  handshape: string;
+  linguistic_validation: string;
+}
+
+export interface StatusPayload {
+  online: boolean;
+  last_seen_ms: number | null;
+  storage: string;
+  passcode_required: boolean;
+  health: DeviceHealth | null;
+  queue_length: number;
+  events: ActivityEvent[];
+  actuators: { key: string; description: string }[];
+  gestures: GestureItem[];
+}
+
+const GESTURES_BY_ID = new Map<string, GestureDef>(
+  (gesturesLibrary.gestures as unknown as GestureDef[]).map((g) => [g.gesture_id, g])
+);
+const ACTUATOR_KEYS = gesturesLibrary.actuators.map((a) => a.key);
+const REST_POSE: number[] = [0, 0, 0, 0, 0];
+
+function poseObjectToArray(pose: Record<string, number>): number[] {
+  return ACTUATOR_KEYS.map((k) => pose[k] ?? 0);
+}
+
+export function useHandConsole() {
+  const [status, setStatus] = useState<StatusPayload | null>(null);
+  const [passcode, setPasscode] = useState("");
+  const [needsPasscode, setNeedsPasscode] = useState(false);
+  const [latencyMs, setLatencyMs] = useState<number | null>(null);
+
+  // Manual sliders + 3D preview state
+  const [sliderPose, setSliderPose] = useState<number[]>(REST_POSE);
+  const [previewPose, setPreviewPose] = useState<number[]>(REST_POSE);
+  const [moveMs, setMoveMs] = useState(800);
+  const [holdMs, setHoldMs] = useState(2000);
+
+  // Active sign readout for the Sign Meaning Display Box
+  const [activeGestureId, setActiveGestureId] = useState<string>("OPEN_HAND");
+  const [currentSignMeaning, setCurrentSignMeaning] = useState<string>("Open Hand / Ready");
+  const [currentGloss, setCurrentGloss] = useState<string>("OPEN_HAND · 5-Handshape (All digits extended)");
+  const [confidence, setConfidence] = useState<number | null>(1.0);
+  const [methodLabel, setMethodLabel] = useState<string>("STANDBY");
+  const [feedback, setFeedback] = useState<string>("");
+  const [busy, setBusy] = useState(false);
+
+  const animTimersRef = useRef<number[]>([]);
+
+  const clearAnimTimers = useCallback(() => {
+    for (const t of animTimersRef.current) window.clearTimeout(t);
+    animTimersRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    const saved = typeof window !== "undefined" ? (localStorage.getItem("bionic_passcode") ?? "") : "";
+    if (saved) setPasscode(saved);
+    return () => clearAnimTimers();
+  }, [clearAnimTimers]);
+
+  const headers = useMemo(() => {
+    const h: Record<string, string> = { "Content-Type": "application/json" };
+    if (passcode) h["X-Control-Passcode"] = passcode;
+    return h;
+  }, [passcode]);
+
+  const refresh = useCallback(async () => {
+    const t0 = performance.now();
+    try {
+      const res = await fetch("/api/v1/status", {
+        headers: passcode ? { "X-Control-Passcode": passcode } : {},
+        cache: "no-store",
+      });
+      const elapsed = Math.max(1, Math.round(performance.now() - t0));
+      if (res.status === 401) {
+        setNeedsPasscode(true);
+        return;
+      }
+      if (!res.ok) return;
+      const data = (await res.json()) as StatusPayload;
+      setNeedsPasscode(false);
+      setStatus(data);
+      setLatencyMs(elapsed);
+    } catch {
+      // Keep last known status across transient polls
+    }
+  }, [passcode]);
+
+  useEffect(() => {
+    refresh();
+    const id = window.setInterval(refresh, 1000);
+    return () => window.clearInterval(id);
+  }, [refresh]);
+
+  // Animate a multi-keyframe gesture sequence in the 3D viewport (non-blocking preview)
+  const playPreviewSequence = useCallback(
+    (items: { gestureId: string; meaning: string; gloss: string; confidence: number | null; method: string }[]) => {
+      clearAnimTimers();
+      let offset = 0;
+
+      for (const item of items) {
+        const g = GESTURES_BY_ID.get(item.gestureId);
+        if (!g) continue;
+
+        const tStart = window.setTimeout(() => {
+          setActiveGestureId(item.gestureId);
+          setCurrentSignMeaning(item.meaning);
+          setCurrentGloss(item.gloss);
+          setConfidence(item.confidence);
+          setMethodLabel(item.method);
+        }, offset);
+        animTimersRef.current.push(tStart);
+
+        for (const kf of g.keyframes) {
+          const targetArr = poseObjectToArray(kf.pose);
+          const tFrame = window.setTimeout(() => {
+            setPreviewPose(targetArr);
+            setSliderPose(targetArr);
+          }, offset);
+          animTimersRef.current.push(tFrame);
+          offset += kf.move_ms + kf.hold_ms;
+        }
+
+        // Return to rest after gesture completes
+        const tRest = window.setTimeout(() => {
+          setPreviewPose(REST_POSE);
+        }, offset);
+        animTimersRef.current.push(tRest);
+        offset += 800;
+      }
+    },
+    [clearAnimTimers]
+  );
+
+  const sendMessage = useCallback(
+    async (inputText: string) => {
+      const trimmed = inputText.trim();
+      if (!trimmed) return;
+      setBusy(true);
+      setFeedback("Interpreting message...");
+      try {
+        const res = await fetch("/api/v1/messages", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ text: trimmed }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setFeedback(`Error: ${data.error ?? res.statusText}`);
+          return;
+        }
+
+        const interp = data.interpretation;
+        const signs = (interp?.signs ?? []) as {
+          intent_id: string;
+          intent_label_ar: string;
+          gesture_id: string | null;
+          reason_ar: string | null;
+        }[];
+        const performable = signs.filter((s) => Boolean(s.gesture_id));
+
+        if (performable.length > 0) {
+          const seq = performable.map((s) => {
+            const g = GESTURES_BY_ID.get(s.gesture_id!);
+            return {
+              gestureId: s.gesture_id!,
+              meaning: `${s.intent_label_ar}${g ? ` — ${g.name_en}` : ""}`,
+              gloss: `${s.gesture_id} · ${g?.handshape ?? "Sign sequence"}`,
+              confidence: typeof interp?.confidence === "number" ? interp.confidence : 1.0,
+              method: (interp?.method ?? "rules").toUpperCase(),
+            };
+          });
+          playPreviewSequence(seq);
+        } else {
+          setActiveGestureId("UNSUPPORTED");
+          setCurrentSignMeaning(interp?.reason_ar ?? "Unsupported / Not Executed");
+          setCurrentGloss(`NO MOTION · ${interp?.reason ?? "unmatched"}`);
+          setConfidence(typeof interp?.confidence === "number" ? interp.confidence : 0);
+          setMethodLabel((interp?.method ?? "rules").toUpperCase());
+        }
+
+        if (data.execution?.ok) {
+          const summary = signs
+            .map((s) => (s.gesture_id ? `${s.intent_label_ar} (${s.gesture_id})` : `${s.intent_label_ar} [skipped]`))
+            .join(" → ");
+          setFeedback(`Queued on hardware: ${summary}`);
+        } else {
+          setFeedback(
+            data.execution?.detail ||
+              interp?.reason_ar ||
+              `3D Preview active · Hardware status: ${data.execution?.status ?? "offline"}`
+          );
+        }
+        refresh();
+      } finally {
+        setBusy(false);
+      }
+    },
+    [headers, playPreviewSequence, refresh]
+  );
+
+  const runGesture = useCallback(
+    async (gestureId: string) => {
+      const g = GESTURES_BY_ID.get(gestureId);
+      if (g) {
+        playPreviewSequence([
+          {
+            gestureId,
+            meaning: `${g.name_ar} — ${g.name_en}`,
+            gloss: `${gestureId} · ${g.handshape}`,
+            confidence: 1.0,
+            method: "PRESET",
+          },
+        ]);
+      }
+      setBusy(true);
+      setFeedback(`Triggering ${gestureId}...`);
+      try {
+        const res = await fetch(`/api/v1/gestures/${encodeURIComponent(gestureId)}/execute`, {
+          method: "POST",
+          headers,
+        });
+        const data = await res.json();
+        setFeedback(
+          data.execution?.ok
+            ? `Queued ${gestureId} on ESP32`
+            : `3D Preview active · Hardware: ${data.execution?.detail || data.error || data.execution?.status || "offline"}`
+        );
+        refresh();
+      } finally {
+        setBusy(false);
+      }
+    },
+    [headers, playPreviewSequence, refresh]
+  );
+
+  const updateSliderLocal = useCallback(
+    (nextPose: number[]) => {
+      clearAnimTimers();
+      setSliderPose(nextPose);
+      setPreviewPose(nextPose);
+      setActiveGestureId("CUSTOM_POSE");
+      setCurrentSignMeaning("Manual Joint Override");
+      setCurrentGloss(
+        `T:${nextPose[0]}% I:${nextPose[1]}% M:${nextPose[2]}% R:${nextPose[3]}% L:${nextPose[4]}%`
+      );
+      setConfidence(null);
+      setMethodLabel("MANUAL");
+    },
+    [clearAnimTimers]
+  );
+
+  const sendPose = useCallback(
+    async (overridePose?: number[]) => {
+      const target = overridePose ?? sliderPose;
+      updateSliderLocal(target);
+      setBusy(true);
+      setFeedback(`Sending pose [${target.join(", ")}]...`);
+      try {
+        const res = await fetch("/api/v1/pose", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ p: target, move_ms: moveMs, hold_ms: holdMs }),
+        });
+        const data = await res.json();
+        setFeedback(
+          data.execution?.ok
+            ? `Queued pose [${target.join(", ")}] on ESP32`
+            : `3D Preview active · Hardware: ${data.execution?.detail || data.error || "offline"}`
+        );
+        refresh();
+      } finally {
+        setBusy(false);
+      }
+    },
+    [headers, holdMs, moveMs, refresh, sliderPose, updateSliderLocal]
+  );
+
+  const emergencyStop = useCallback(async () => {
+    clearAnimTimers();
+    setMethodLabel("ESTOP");
+    setFeedback("Sending EMERGENCY STOP...");
+    await fetch("/api/v1/stop", { method: "POST", headers });
+    refresh();
+  }, [clearAnimTimers, headers, refresh]);
+
+  const resetDevice = useCallback(async () => {
+    clearAnimTimers();
+    setSliderPose(REST_POSE);
+    setPreviewPose(REST_POSE);
+    setActiveGestureId("OPEN_HAND");
+    setCurrentSignMeaning("Open Hand / Rest");
+    setCurrentGloss("OPEN_HAND · All 5 digits reset to 0°");
+    setConfidence(1.0);
+    setMethodLabel("RESET");
+    setFeedback("Resetting pose & clearing e-stop...");
+    await fetch("/api/v1/reset", { method: "POST", headers });
+    refresh();
+  }, [clearAnimTimers, headers, refresh]);
+
+  const unlockWithPasscode = useCallback(
+    (code: string) => {
+      setPasscode(code);
+      if (typeof window !== "undefined") localStorage.setItem("bionic_passcode", code);
+    },
+    []
+  );
+
+  // Use live ESP32 hardware pose whenever ESP32 is online and actively executing
+  const health = status?.health ?? null;
+  const activePose = useMemo(() => {
+    if (status?.online && health?.state === "executing" && Array.isArray(health.pose) && health.pose.length === 5) {
+      return health.pose;
+    }
+    return previewPose;
+  }, [health, previewPose, status?.online]);
+
+  return {
+    status,
+    health,
+    latencyMs,
+    passcode,
+    needsPasscode,
+    unlockWithPasscode,
+    activePose,
+    sliderPose,
+    moveMs,
+    holdMs,
+    setMoveMs,
+    setHoldMs,
+    activeGestureId,
+    currentSignMeaning,
+    currentGloss,
+    confidence,
+    methodLabel,
+    feedback,
+    busy,
+    sendMessage,
+    runGesture,
+    updateSliderLocal,
+    sendPose,
+    emergencyStop,
+    resetDevice,
+  };
+}

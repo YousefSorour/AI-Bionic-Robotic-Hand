@@ -27,9 +27,10 @@ bool HandController::begin(ServoOutput* out) {
   mutex_ = xSemaphoreCreateMutex();
   driverOk_ = out->begin();
   motion_.begin(out);
-  out->relaxAll();  // never move at power-on: servos stay limp until the first command
   idleSince_ = millis();
-  if (!driverOk_) {
+  if (driverOk_) {
+    out->relaxAll();  // never move at power-on: servos stay limp until the first command
+  } else {
     state_ = DeviceState::Error;
     copyStr(lastError_, "driver_not_found", sizeof(lastError_));
   }
@@ -120,6 +121,17 @@ bool HandController::findCommand(const char* id, CommandRecord& out) {
   return false;
 }
 
+uint8_t HandController::copyHistory(CommandRecord* out, uint8_t maxOut) {
+  Lock lock(mutex_);
+  uint8_t n = 0;
+  for (uint8_t i = 0; i < COMMAND_HISTORY_SIZE && n < maxOut; i++) {
+    // Walk newest-first starting just before historyNext_.
+    uint8_t idx = (uint8_t)((historyNext_ + COMMAND_HISTORY_SIZE - 1 - i) % COMMAND_HISTORY_SIZE);
+    if (history_[idx].used) out[n++] = history_[idx];
+  }
+  return n;
+}
+
 void HandController::emergencyStop(const char* reason) {
   Lock lock(mutex_);
   motion_.abortAndRelax();
@@ -192,6 +204,7 @@ void HandController::tick() {
 // ------------------------------------------------------- calibration console
 bool HandController::calibrateRaw(uint8_t actuator, uint16_t us, const char** error) {
   Lock lock(mutex_);
+  if (!driverOk_) { *error = "driver_not_found"; return false; }
   if (state_ != DeviceState::Idle) { *error = "device not idle (stop/reset first)"; return false; }
   if (actuator >= ACTUATOR_COUNT) { *error = "bad actuator index"; return false; }
   motion_.output()->writeRawMicroseconds(actuator, us);
@@ -222,7 +235,7 @@ bool HandController::testPose(const uint8_t pose[ACTUATOR_COUNT], const char** e
 
 void HandController::relax() {
   Lock lock(mutex_);
-  if (state_ == DeviceState::Executing) return;
+  if (!driverOk_ || state_ == DeviceState::Executing) return;
   motion_.output()->relaxAll();
   calibrating_ = false;
 }

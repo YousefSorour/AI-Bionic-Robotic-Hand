@@ -41,6 +41,7 @@ class HandController {
 
   SubmitResult submit(const Command& cmd);
   bool findCommand(const char* id, CommandRecord& out);
+  uint8_t copyHistory(CommandRecord* out, uint8_t maxOut);
   void emergencyStop(const char* reason);
   bool reset();  // clears ESTOP/ERROR latch; returns false if the driver is broken
   HealthSnapshot snapshot();

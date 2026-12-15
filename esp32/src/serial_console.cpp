@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 
+#include "cloud_client.h"
 #include "hand_controller.h"
 #include "wifi_manager.h"
 
@@ -21,6 +22,9 @@ void printHelp() {
       "  pose <t> <i> <m> <r> <l>  slow test move to percents (0-100), then back to rest\n"
       "  stop                 emergency stop\n"
       "  reset                clear emergency stop / error\n"
+      "  wifi                 show Wi-Fi / portal / cloud URL status\n"
+      "  wifi portal          open the Wi-Fi Captive Portal (BionicHand-Setup)\n"
+      "  wifi clear           erase saved Wi-Fi credentials and open portal\n"
       "Calibration tip: change <us> in steps of 50, then 10. Stop BEFORE the mechanism\n"
       "binds or the servo buzzes; write the values into ACTUATORS[] in config.h."));
 }
@@ -74,6 +78,27 @@ void execute(char* cmd) {
     }
     if (hand.testPose(pose, &error)) Serial.println("moving...");
     else Serial.printf("refused: %s\n", error);
+    return;
+  }
+  if (!strcmp(tok, "wifi")) {
+    char* sub = strtok(nullptr, " ");
+    if (!sub) {
+      Serial.printf("ssid=\"%s\" connected=%d ip=%s portal=%d cloud_url=\"%s\" cloud_ok=%d\n",
+                    wifi_manager::currentSsid().c_str(), wifi_manager::connected(),
+                    wifi_manager::localIpString().c_str(), wifi_manager::portalActive(),
+                    wifi_manager::cloudUrl().c_str(), cloud_client::lastSyncOk());
+      return;
+    }
+    if (!strcmp(sub, "portal")) {
+      wifi_manager::startPortal();
+      return;
+    }
+    if (!strcmp(sub, "clear")) {
+      wifi_manager::clearCredentials();
+      Serial.println("Wi-Fi credentials cleared; portal started.");
+      return;
+    }
+    Serial.println("usage: wifi [portal|clear]");
     return;
   }
   Serial.println("unknown command (type `help`)");

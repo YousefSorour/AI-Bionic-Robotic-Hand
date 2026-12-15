@@ -64,19 +64,23 @@ class Pca9685Output : public ServoOutput {
     pwm_.setOscillatorFrequency(PCA9685_OSC_HZ);
     pwm_.setPWMFreq(SERVO_PWM_HZ);
     delay(10);
+    initialized_ = true;
     return true;
   }
 
  protected:
   void writeMicroseconds(uint8_t actuator, uint16_t us) override {
+    if (!initialized_) return;
     pwm_.writeMicroseconds(ACTUATORS[actuator].output, us);
   }
   void relax(uint8_t actuator) override {
+    if (!initialized_) return;
     pwm_.setPWM(ACTUATORS[actuator].output, 0, 4096);  // "full off" bit: no pulses at all
   }
 
  private:
   Adafruit_PWMServoDriver pwm_{PCA9685_I2C_ADDR, Wire};
+  bool initialized_ = false;
 };
 
 ServoOutput* createServoOutput() { return new Pca9685Output(); }
@@ -88,6 +92,8 @@ class GpioOutput : public ServoOutput {
   bool begin() override {
     ESP32PWM::allocateTimer(0);
     ESP32PWM::allocateTimer(1);
+    ESP32PWM::allocateTimer(2);
+    ESP32PWM::allocateTimer(3);
     for (uint8_t a = 0; a < ACTUATOR_COUNT; a++) servos_[a].setPeriodHertz(SERVO_PWM_HZ);
     return true;
   }

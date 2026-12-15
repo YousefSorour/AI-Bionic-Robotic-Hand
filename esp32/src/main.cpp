@@ -8,6 +8,7 @@
 
 #include <Arduino.h>
 
+#include "cloud_client.h"
 #include "config.h"
 #include "hand_controller.h"
 #include "http_api.h"
@@ -72,6 +73,7 @@ void setup() {
 
   wifi_manager::begin();
   http_api::begin();
+  cloud_client::begin();
 #if portNUM_PROCESSORS > 1
   // Dual-core ESP32: keep motion control on the application core.
   xTaskCreatePinnedToCore(controlTask, "control", 4096, nullptr, 2, nullptr, 1);
@@ -84,8 +86,10 @@ void setup() {
 }
 
 void loop() {
-  wifi_manager::update(millis());
+  uint32_t now = millis();
+  wifi_manager::update(now);
   http_api::update();
+  cloud_client::update(now);
   serial_console::update();
   delay(2);  // yield to lower-priority tasks
 }

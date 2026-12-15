@@ -133,3 +133,8 @@ static_assert(RETURN_TO_REST_MS >= MIN_MS_PER_FULL_TRAVEL,
 #define COMMAND_HISTORY_SIZE    16   // recent command IDs kept for de-duplication
 #define MAX_BODY_BYTES          4096
 #define WIFI_RETRY_INTERVAL_MS  10000
+#define WIFI_CONNECT_TIMEOUT_MS 12000
+#define WIFI_AP_SSID            "BionicHand-Setup"
+#define CLOUD_SYNC_IDLE_MS      500
+#define CLOUD_SYNC_ACTIVE_MS    200
+#define CLOUD_HTTP_TIMEOUT_MS   2500
