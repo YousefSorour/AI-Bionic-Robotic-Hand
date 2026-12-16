@@ -2,6 +2,26 @@
 
 Newest first. Record what was done, what was verified **and how** (simulation vs. real hardware), and open issues.
 
+## 2026-12-16: Security fixes to the Wi-Fi setup hotspot, web app and cloud sync
+Review of commit `5c72a9e` (Wi-Fi setup hotspot, cloud sync, Next.js web app) found three issues; all fixed:
+1. **Setup hotspot was open** and its page could change Wi-Fi, cloud URL and device token with no
+   authentication. Now: WPA2 with `WIFI_AP_PASSWORD` from `secrets.h` (build fails without it; hotspot
+   refuses the placeholder); pages answer only clients on the hotspot itself; saving requires the current
+   device token; cloud URL must be `https://`.
+2. **Web app was open by default.** Now every control/status endpoint returns 503 in production until
+   `CONTROL_PASSCODE` (≥ 8 chars) is set; only `npm run dev` runs without one.
+3. **TLS certificates were not checked** (`setInsecure()`). Now the ESP32 verifies the server against pinned
+   roots in `esp32/include/cloud_ca.h` (GTS Root R1/R4 for `*.vercel.app`, ISRG Root X1/X2 for Let's Encrypt
+   custom domains); plain `http://` is refused unless `CLOUD_ALLOW_PLAIN_HTTP` is set to 1 for LAN testing.
+
+**Verified:** web type-check + production build pass; production server tested with no / too-short / valid
+passcode (503 / 503 / 401 without header, 200 with it); pinned bundle verified against live `*.vercel.app`
+and Let's Encrypt chains with OpenSSL; firmware builds for `esp32c3_supermini` and `esp32dev`.
+**Not verified on hardware:** hotspot, setup page and HTTPS sync have never run on a real board.
+
+**Open:** two copies of the AI (Python backend and `web/src/lib/ai-agent.ts`) — the evaluation set only
+tests the Python one. ESP32-C3 flash is ~97 % full.
+
 ## 2026-12-15: Hardware change to 5 × MG995R; AI sentence support; setup guide
 **Hardware change (from the team):** 5 × TowerPro MG995R (one per finger), ESP32, servo driver board, regulator.
 

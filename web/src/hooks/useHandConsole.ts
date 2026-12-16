@@ -86,6 +86,12 @@ export function useHandConsole() {
         setNeedsPasscode(true);
         return;
       }
+      if (res.status === 503) {
+        // Server refuses control until CONTROL_PASSCODE is configured; say so instead of failing silently.
+        const err = (await res.json().catch(() => null)) as { message?: string } | null;
+        setFeedback(err?.message ?? "Server is not configured for remote control.");
+        return;
+      }
       if (!res.ok) return;
       const data = (await res.json()) as StatusPayload;
       setNeedsPasscode(false);

@@ -138,3 +138,6 @@ static_assert(RETURN_TO_REST_MS >= MIN_MS_PER_FULL_TRAVEL,
 #define CLOUD_SYNC_IDLE_MS      500
 #define CLOUD_SYNC_ACTIVE_MS    200
 #define CLOUD_HTTP_TIMEOUT_MS   2500
+// 1 only for testing against `npm run dev` on your LAN: plain http:// sends the
+// device token unencrypted and lets anyone on the network inject commands.
+#define CLOUD_ALLOW_PLAIN_HTTP  0

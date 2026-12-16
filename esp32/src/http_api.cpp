@@ -38,7 +38,8 @@ const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
 <body>
 <div class="card">
   <h1>AI Bionic Hand Setup</h1>
-  <p class="sub">Connect the robotic arm to Wi-Fi and optionally link your Vercel control URL.</p>
+  <p class="sub">Connect the robotic arm to Wi-Fi and optionally link your Vercel control URL.
+  Saving requires the current device token (DEVICE_TOKEN in secrets.h).</p>
   <button type="button" class="sec" onclick="scan()">Scan Wi-Fi Networks</button>
   <div id="nets" class="nets"></div>
   <form onsubmit="return save(event)">
@@ -47,9 +48,11 @@ const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
     <label>Wi-Fi Password</label>
     <input id="pass" type="password" maxlength="64" placeholder="Leave empty if open network">
     <label>Vercel Control URL (optional)</label>
-    <input id="cloud" type="url" maxlength="160" placeholder="https://your-app.vercel.app">
-    <label>Device Token (leave blank to keep current)</label>
-    <input id="tok" type="password" maxlength="64" placeholder="Keep existing token">
+    <input id="cloud" type="url" maxlength="160" pattern="https://.*" placeholder="https://your-app.vercel.app">
+    <label>Current Device Token (required)</label>
+    <input id="cur" type="password" required maxlength="64" placeholder="Token currently on the device">
+    <label>New Device Token (optional)</label>
+    <input id="tok" type="password" maxlength="64" placeholder="Leave blank to keep current">
     <button type="submit">Save &amp; Connect</button>
   </form>
   <div id="msg" class="msg"></div>
@@ -88,6 +91,7 @@ async function save(ev){
     ssid: document.getElementById('ssid').value,
     password: document.getElementById('pass').value,
     cloud_url: document.getElementById('cloud').value,
+    current_token: document.getElementById('cur').value,
     device_token: document.getElementById('tok').value
   };
   try{
@@ -128,21 +132,19 @@ void sendError(int code, const char* error, const char* message = nullptr) {
 }
 
 // Constant-time comparison so the token cannot be guessed byte by byte from timing.
-bool authorized() {
-  const String provided = server.header("X-Device-Token");
+bool tokenMatches(const String& provided) {
   const String expected = wifi_manager::deviceToken();
   size_t n = expected.length();
-  if (provided.length() != n || n == 0) {
-    sendError(401, "unauthorized");
-    return false;
-  }
+  if (provided.length() != n || n == 0) return false;
   uint8_t diff = 0;
   for (size_t i = 0; i < n; i++) diff |= (uint8_t)provided[i] ^ (uint8_t)expected[i];
-  if (diff != 0) {
-    sendError(401, "unauthorized");
-    return false;
-  }
-  return true;
+  return diff == 0;
+}
+
+bool authorized() {
+  if (tokenMatches(server.header("X-Device-Token"))) return true;
+  sendError(401, "unauthorized");
+  return false;
 }
 
 void fillRecord(JsonDocument& doc, const CommandRecord& r) {
@@ -152,9 +154,15 @@ void fillRecord(JsonDocument& doc, const CommandRecord& r) {
   else doc["error"] = nullptr;
 }
 
+// The setup pages answer only while the hotspot is open, and only to clients that
+// joined the hotspot itself (WPA2): devices on the home/lab network never see them.
+bool viaSetupHotspot() {
+  return wifi_manager::portalActive() && server.client().localIP() == WiFi.softAPIP();
+}
+
 bool portalAllowed() {
-  if (wifi_manager::portalActive()) return true;
-  sendError(403, "portal_closed", "Open portal via serial (`wifi portal`) or POST /api/v1/wifi/portal");
+  if (viaSetupHotspot()) return true;
+  sendError(403, "portal_closed", "Join the BionicHand-Setup hotspot; open it via serial (`wifi portal`) or POST /api/v1/wifi/portal");
   return false;
 }
 
@@ -164,7 +172,7 @@ void handlePortalPage() {
 }
 
 void handlePortalRedirect() {
-  if (!wifi_manager::portalActive()) return sendError(404, "not_found");
+  if (!viaSetupHotspot()) return sendError(404, "not_found");
   server.sendHeader("Location", String("http://") + WiFi.softAPIP().toString() + "/wifi", true);
   server.send(302, "text/plain", "");
 }
@@ -206,6 +214,15 @@ void handleWifiSave() {
   String pass = doc["password"] | "";
   String cloud = doc["cloud_url"] | "";
   String tok = doc["device_token"] | "";
+  // Knowing the hotspot password is not enough to re-point the hand: changing Wi-Fi,
+  // cloud URL or token also needs the token that is on the device right now.
+  if (!tokenMatches(doc["current_token"] | "")) {
+    return sendError(401, "unauthorized", "Current device token is wrong");
+  }
+  cloud.trim();
+  if (!cloud.isEmpty() && !cloud.startsWith("https://") && !(CLOUD_ALLOW_PLAIN_HTTP && cloud.startsWith("http://"))) {
+    return sendError(400, "invalid_cloud_url", "Cloud URL must start with https://");
+  }
   if (!wifi_manager::saveConfig(ssid, pass, cloud, tok)) {
     return sendError(400, "invalid_wifi_config", "SSID required (1-32 chars), valid lengths");
   }
@@ -219,6 +236,9 @@ void handleWifiSave() {
 void handleOpenPortalApi() {
   if (!authorized()) return;
   wifi_manager::startPortal();
+  if (!wifi_manager::portalActive()) {
+    return sendError(500, "portal_not_started", "Set a real WIFI_AP_PASSWORD in secrets.h");
+  }
   JsonDocument out;
   out["portal"] = true;
   out["ap_ssid"] = WIFI_AP_SSID;

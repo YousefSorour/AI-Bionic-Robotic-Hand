@@ -124,7 +124,10 @@ long polling, so no public IP or port forwarding is needed.
    ```
    Edit `esp32/include/secrets.h`: set `WIFI_SSID` and `WIFI_PASSWORD` of a **2.4 GHz** network (the
    ESP32 cannot join 5 GHz-only Wi-Fi). Set `DEVICE_TOKEN` to **exactly** the same value as
-   `DEVICE_TOKEN` in `.env`. `secrets.h` is git-ignored.
+   `DEVICE_TOKEN` in `.env`. Set `WIFI_AP_PASSWORD` (8–63 characters) — the password of the
+   `BionicHand-Setup` hotspot the board opens when it cannot join Wi-Fi; the firmware will not compile
+   without it and will not open the hotspot with the placeholder value. On that hotspot's setup page,
+   saving needs the current `DEVICE_TOKEN`, and the cloud URL must be `https://`. `secrets.h` is git-ignored.
 4. **Choose your board's environment** in `esp32/platformio.ini`:
 
    | Your board | Environment |
