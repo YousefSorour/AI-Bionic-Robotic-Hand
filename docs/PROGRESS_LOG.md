@@ -2,6 +2,20 @@
 
 Newest first. Record what was done, what was verified **and how** (simulation vs. real hardware), and open issues.
 
+## 2026-12-16: Website uses the FastAPI backend's AI (one AI, not two)
+- The website's text box now sends messages to FastAPI `POST /api/v1/interpret` (`web/src/lib/backend-client.ts`)
+  instead of its own TypeScript copy of the AI. `web/src/lib/ai-agent.ts` was removed, and the LLM settings
+  moved out of `web/.env.example` (they live only in the backend's `.env`).
+- The website still queues commands for the ESP32 itself (cloud sync), so remote control is unchanged.
+- Fails closed: if the backend is unset, unreachable, rejects the key or sends a malformed answer, the website
+  returns an error and nothing moves. `BACKEND_URL` must be `https://` except for localhost.
+
+**Verified:** 7 web tests (`npm test`), type-check and production build pass. End-to-end with the real backend
+(simulated mode) + production website + curl standing in for the ESP32: Arabic greeting → `OPEN_HAND` queued and
+delivered; a two-sign sentence → `OPEN_HAND` then `ILY_SHAPE` on successive check-ins; "مش كويس" → refused
+(negation); wrong API key → 502 `backend_rejected`; backend off → 502 `backend_unreachable`.
+**Not verified:** a hosted (internet) deployment; a real ESP32.
+
 ## 2026-12-16: Security fixes to the Wi-Fi setup hotspot, web app and cloud sync
 Review of commit `5c72a9e` (Wi-Fi setup hotspot, cloud sync, Next.js web app) found three issues; all fixed:
 1. **Setup hotspot was open** and its page could change Wi-Fi, cloud URL and device token with no
@@ -19,8 +33,8 @@ passcode (503 / 503 / 401 without header, 200 with it); pinned bundle verified a
 and Let's Encrypt chains with OpenSSL; firmware builds for `esp32c3_supermini` and `esp32dev`.
 **Not verified on hardware:** hotspot, setup page and HTTPS sync have never run on a real board.
 
-**Open:** two copies of the AI (Python backend and `web/src/lib/ai-agent.ts`) — the evaluation set only
-tests the Python one. ESP32-C3 flash is ~97 % full.
+**Open:** ~~two copies of the AI~~ (resolved the same day: the website now uses the backend) —
+ESP32-C3 flash is ~97 % full.
 
 ## 2026-12-15: Hardware change to 5 × MG995R; AI sentence support; setup guide
 **Hardware change (from the team):** 5 × TowerPro MG995R (one per finger), ESP32, servo driver board, regulator.

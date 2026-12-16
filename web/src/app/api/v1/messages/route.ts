@@ -1,11 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
-import { interpretMessage } from "@/lib/ai-agent";
 import { requireControlPasscode } from "@/lib/auth";
+import { BackendError, interpretViaBackend } from "@/lib/backend-client";
 import { dispatchCommands } from "@/lib/dispatch";
 import { buildGestureCommand } from "@/lib/gesture-engine";
 import { appendEvent } from "@/lib/store";
-import type { DeviceCommand } from "@/lib/types";
+import type { DeviceCommand, Interpretation } from "@/lib/types";
 
 export async function POST(req: Request) {
   const authErr = requireControlPasscode(req);
@@ -24,7 +24,17 @@ export async function POST(req: Request) {
   }
 
   const requestId = (body.request_id ?? `web-${randomUUID()}`).slice(0, 100);
-  const interpretation = await interpretMessage(text);
+
+  // The AI lives only in the FastAPI backend; if it cannot answer, nothing moves.
+  let interpretation: Interpretation;
+  try {
+    interpretation = await interpretViaBackend(text);
+  } catch (err) {
+    const code = err instanceof BackendError ? err.code : "backend_bad_response";
+    const message = err instanceof Error ? err.message : "AI backend error";
+    await appendEvent("error", `Text "${text}" -> not executed (${code})`);
+    return NextResponse.json({ error: message, code }, { status: code === "backend_not_configured" ? 503 : 502 });
+  }
   const performable = interpretation.signs.map((s) => s.gesture_id).filter((g): g is string => Boolean(g));
 
   if (interpretation.status !== "success" || performable.length === 0) {
