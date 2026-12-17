@@ -17,7 +17,7 @@ void printHelp() {
       "  help                 this text\n"
       "  status               device state, pose, Wi-Fi\n"
       "  cal <a> <us>         CALIBRATION: send raw pulse <us> (500-2500) to actuator <a>\n"
-      "                       (0=thumb 1=index 2=middle 3=ring 4=little)\n"
+      "                       (0=thumb:CH0 1=index:CH4 2=middle:CH3 3=ring:CH2 4=little:CH1)\n"
       "  relax                de-energise all servos (do this after `cal`)\n"
       "  pose <t> <i> <m> <r> <l>  slow test move to percents (0-100), then back to rest\n"
       "  stop                 emergency stop\n"

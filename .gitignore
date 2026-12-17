@@ -226,6 +226,8 @@ __marimo__/
 # PlatformIO build output and local firmware secrets
 .pio/
 esp32/include/secrets.h
+arduino/AI_Bionic_Hand/secrets.h
+arduino/**/build/
 # The Python template above ignores lib/; firmware-local libraries and web/src/lib must stay tracked
 !esp32/lib/
 !web/src/lib/

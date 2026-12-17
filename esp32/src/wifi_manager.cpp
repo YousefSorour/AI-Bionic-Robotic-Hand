@@ -26,11 +26,11 @@ String cfgToken;
 bool wasConnected = false;
 bool mdnsStarted = false;
 bool apActive = false;
-bool portalBooted = false;
+bool portalOpenedOnFail = false;
 bool pendingConnect = false;
 uint32_t pendingConnectAt = 0;
 uint32_t lastAttempt = 0;
-uint32_t bootAttemptStart = 0;
+uint8_t connectAttempts = 0;
 uint32_t apGraceUntil = 0;
 
 String sanitizeUrl(String url) {
@@ -56,15 +56,16 @@ void loadFromNvs() {
 }
 
 void startStaConnect() {
-  if (cfgSsid.isEmpty()) return;
+  if (cfgSsid.isEmpty() || cfgSsid == "your-wifi-name") return;
   WiFi.setHostname(DEVICE_NAME);
-  WiFi.setAutoReconnect(true);
+  WiFi.setAutoReconnect(false);
   WiFi.begin(cfgSsid.c_str(), cfgPass.c_str());
 #if WIFI_REDUCED_TX_POWER
   WiFi.setTxPower(WIFI_POWER_8_5dBm);  // workaround for some ESP32-C3 SuperMini boards
 #endif
   lastAttempt = millis();
-  Serial.printf("[wifi] connecting to \"%s\"...\n", cfgSsid.c_str());
+  connectAttempts++;
+  Serial.printf("[wifi] attempt %u/%u to \"%s\"...\n", connectAttempts, WIFI_MAX_CONNECT_RETRIES, cfgSsid.c_str());
 }
 }  // namespace
 
@@ -75,7 +76,6 @@ void startPortal() {
   delay(100);
   dnsServer.start(DNS_PORT, "*", WiFi.softAPIP());
   apActive = true;
-  portalBooted = true;
   apGraceUntil = 0;
   Serial.printf("[wifi] Captive portal started: SSID \"%s\" -> http://%s/wifi\n",
                 WIFI_AP_SSID, WiFi.softAPIP().toString().c_str());
@@ -133,9 +133,12 @@ void scheduleConnect(uint32_t delayMs) {
 }
 
 void begin() {
+  WiFi.persistent(false);  // Ignore legacy SDK NVS Wi-Fi credentials; manage credentials solely via bionic_cfg
   loadFromNvs();
-  bootAttemptStart = millis();
+  connectAttempts = 0;
+  portalOpenedOnFail = false;
   if (cfgSsid.isEmpty() || cfgSsid == "your-wifi-name") {
+    WiFi.disconnect(true, true);
     startPortal();
     return;
   }
@@ -149,13 +152,16 @@ void update(uint32_t now) {
   if (pendingConnect && (int32_t)(now - pendingConnectAt) >= 0) {
     pendingConnect = false;
     wasConnected = false;
-    bootAttemptStart = now;
+    connectAttempts = 0;
+    portalOpenedOnFail = false;
     WiFi.disconnect(false);
     startStaConnect();
   }
 
   bool isConnected = WiFi.status() == WL_CONNECTED;
   if (isConnected && !wasConnected) {
+    connectAttempts = 0;
+    portalOpenedOnFail = false;
     Serial.printf("[wifi] connected, IP %s, RSSI %d dBm\n", WiFi.localIP().toString().c_str(), WiFi.RSSI());
     if (!mdnsStarted && MDNS.begin(DEVICE_NAME)) {
       MDNS.addService("http", "tcp", 80);
@@ -163,11 +169,12 @@ void update(uint32_t now) {
       Serial.printf("[wifi] mDNS: http://%s.local\n", DEVICE_NAME);
     }
     if (apActive) {
-      // Keep the portal AP briefly so the phone sees the connected IP, then close AP cleanly.
-      apGraceUntil = now + 15000;
+      // Keep the portal AP briefly so the phone receives the STA IP + redirects cleanly, then close AP.
+      apGraceUntil = now + 10000;
     }
   } else if (!isConnected && wasConnected) {
     Serial.println("[wifi] connection lost; a running gesture will still finish safely");
+    connectAttempts = 0;
     lastAttempt = now;
   }
 
@@ -175,19 +182,20 @@ void update(uint32_t now) {
     stopPortal();
   }
 
-  if (!isConnected && !portalBooted && !cfgSsid.isEmpty() && now - bootAttemptStart > WIFI_CONNECT_TIMEOUT_MS) {
-    Serial.println("[wifi] initial Wi-Fi connect timed out -> opening Captive Portal");
-    startPortal();
-  }
-
-  if (!isConnected && !cfgSsid.isEmpty() && now - lastAttempt > WIFI_RETRY_INTERVAL_MS) {
-    lastAttempt = now;
-    Serial.println("[wifi] retrying...");
-    WiFi.disconnect();
-    WiFi.begin(cfgSsid.c_str(), cfgPass.c_str());
-#if WIFI_REDUCED_TX_POWER
-    WiFi.setTxPower(WIFI_POWER_8_5dBm);
-#endif
+  const bool hasValidSsid = !cfgSsid.isEmpty() && cfgSsid != "your-wifi-name";
+  if (!isConnected && hasValidSsid && !pendingConnect && now - lastAttempt >= WIFI_RETRY_INTERVAL_MS) {
+    if (connectAttempts < WIFI_MAX_CONNECT_RETRIES) {
+      WiFi.disconnect(false);
+      startStaConnect();
+    } else if (!apActive && !portalOpenedOnFail) {
+      portalOpenedOnFail = true;
+      Serial.println("[wifi] 3 connection attempts failed -> opening Captive Portal");
+      startPortal();
+    } else if (apActive) {
+      // Keep periodically retrying saved STA in background if user hasn't reconfigured yet.
+      lastAttempt = now;
+      WiFi.begin(cfgSsid.c_str(), cfgPass.c_str());
+    }
   }
   wasConnected = isConnected;
 }

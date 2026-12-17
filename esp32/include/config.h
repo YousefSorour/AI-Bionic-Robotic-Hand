@@ -25,8 +25,8 @@
 #define WIFI_REDUCED_TX_POWER 0
 #else
 // Classic ESP32-WROOM-32 DevKit
-#define I2C_SDA_PIN           21
-#define I2C_SCL_PIN           22
+#define I2C_SDA_PIN           19
+#define I2C_SCL_PIN           18
 #define ESTOP_BUTTON_PIN      0    // on-board BOOT button, active LOW
 #define STATUS_LED_PIN        2    // on-board LED on many DevKits (-1 = none)
 #define STATUS_LED_ACTIVE_LOW 0
@@ -71,27 +71,27 @@ struct ActuatorConfig {
   uint16_t max_us;     // hard limit: never output more than this
 };
 
-// Servos: 5 x TowerPro MG995R (metal gear, ~10 kg.cm). One servo per finger, on
-// PCA9685 channels 0-4 in the same order as "actuators" in gestures.json.
-//
-// !!! PLACEHOLDER VALUES - NOT CALIBRATED !!!
-// Find real open_us/closed_us with the serial console (docs/SETUP_GUIDE.md, step 9),
-// keeping a few degrees away from any point where the mechanism binds or the servo buzzes.
-// An MG995R is strong enough to snap a printed finger or tendon: approach the ends in
-// small steps. The firmware refuses to move while open_us == closed_us.
+// Servos: 5 x TowerPro MG995R (metal gear, ~10 kg.cm).
+// Logical actuator index stays [0:thumb, 1:index, 2:middle, 3:ring, 4:little] to match
+// gestures.json & Vercel API, while PCA9685 channel order is wired physically as:
+//   CH0 = Thumb  (الإبهام)
+//   CH1 = Little (الخنصر)
+//   CH2 = Ring   (البنصر)
+//   CH3 = Middle (الوسطى)
+//   CH4 = Index  (السبابة)
+// Servo calibration: default/open (0%) is 90° (~1500 us); closes toward 0° (100% flexion = 600 us).
 // GPIO numbers (if SERVO_DRIVER_GPIO) must be output-capable, non-strapping pins, e.g. 25, 26, 27, 32, 33.
 static const ActuatorConfig ACTUATORS[ACTUATOR_COUNT] = {
   // name     out  open_us closed_us min_us max_us
-  {"thumb",   0,   1500,   1500,     1000,  2000},
-  {"index",   1,   1500,   1500,     1000,  2000},
-  {"middle",  2,   1500,   1500,     1000,  2000},
-  {"ring",    3,   1500,   1500,     1000,  2000},
-  {"little",  4,   1500,   1500,     1000,  2000},
+  {"thumb",   0,   1500,   600,      500,   2000},
+  {"index",   4,   1500,   600,      500,   2000},
+  {"middle",  3,   1500,   600,      500,   2000},
+  {"ring",    2,   1500,   600,      500,   2000},
+  {"little",  1,   1500,   600,      500,   2000},
 };
 
-// Set to 1 only after open_us/closed_us above have been measured on the real hand.
-// While 0, network gesture commands are refused (serial calibration still works).
-#define HAND_CALIBRATED 0
+// Enabled (1) with 90° open (1500 us) -> 0° closed (600 us). Trim per finger via serial `cal`.
+#define HAND_CALIBRATED 1
 
 // Rest pose in percent - must equal "rest_pose" in gestures.json.
 static const uint8_t REST_POSE[ACTUATOR_COUNT] = {0, 0, 0, 0, 0};
@@ -132,9 +132,9 @@ static_assert(RETURN_TO_REST_MS >= MIN_MS_PER_FULL_TRAVEL,
 #define ESTOP_DEBOUNCE_MS       30
 #define COMMAND_HISTORY_SIZE    16   // recent command IDs kept for de-duplication
 #define MAX_BODY_BYTES          4096
-#define WIFI_RETRY_INTERVAL_MS  10000
-#define WIFI_CONNECT_TIMEOUT_MS 12000
-#define WIFI_AP_SSID            "BionicHand-Setup"
-#define CLOUD_SYNC_IDLE_MS      500
-#define CLOUD_SYNC_ACTIVE_MS    200
-#define CLOUD_HTTP_TIMEOUT_MS   2500
+#define WIFI_RETRY_INTERVAL_MS   5000
+#define WIFI_MAX_CONNECT_RETRIES 3
+#define WIFI_AP_SSID             "BionicHand-Setup"
+#define CLOUD_SYNC_IDLE_MS       500
+#define CLOUD_SYNC_ACTIVE_MS     200
+#define CLOUD_HTTP_TIMEOUT_MS    2500

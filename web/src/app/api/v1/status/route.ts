@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { isPasscodeRequired, requireControlPasscode } from "@/lib/auth";
 import { library } from "@/lib/gesture-engine";
-import { getCommandStatus, getEvents, getHealth, getQueue, storageMode } from "@/lib/store";
+import { getStatusSnapshot, storageMode } from "@/lib/store";
 
-const OFFLINE_THRESHOLD_MS = 6000;
+const OFFLINE_THRESHOLD_MS = 15000;
 
 export async function GET(req: Request) {
   const authErr = requireControlPasscode(req);
@@ -12,14 +12,10 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const commandId = searchParams.get("command_id");
 
-  const health = await getHealth();
+  const { health, queue, events, commandStatus } = await getStatusSnapshot(commandId);
   const now = Date.now();
   const lastSeenMs = health ? now - health.updated_at_ms : null;
   const online = lastSeenMs !== null && lastSeenMs <= OFFLINE_THRESHOLD_MS;
-
-  const commandStatus = commandId ? await getCommandStatus(commandId) : null;
-  const queue = await getQueue();
-  const events = await getEvents();
 
   return NextResponse.json({
     online,

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import gesturesLibrary from "@/data/gestures.json";
+import { FINGER_SPECS, flexionToDegrees } from "@/lib/fingers";
 import type { ActivityEvent, DeviceHealth, GestureDef } from "@/lib/types";
 
 export interface GestureItem {
@@ -286,6 +287,68 @@ export function useHandConsole() {
     [headers, holdMs, moveMs, refresh, sliderPose, updateSliderLocal]
   );
 
+  const testSingleFinger = useCallback(
+    async (
+      fingerIndex: number,
+      percent: number,
+      options?: { isolate?: boolean; autoReturn?: boolean; moveMsOverride?: number; holdMsOverride?: number }
+    ) => {
+      const finger = FINGER_SPECS[fingerIndex];
+      if (!finger) return;
+      const clampedPct = Math.max(0, Math.min(100, Math.round(percent)));
+      const isolate = options?.isolate ?? true;
+      const autoReturn = options?.autoReturn ?? false;
+      const effectiveMoveMs = Math.max(500, Math.min(5000, Math.round(options?.moveMsOverride ?? moveMs)));
+      const effectiveHoldMs = Math.max(0, Math.min(5000, Math.round(options?.holdMsOverride ?? holdMs)));
+
+      const target = isolate ? [...REST_POSE] : [...sliderPose];
+      target[fingerIndex] = clampedPct;
+      const targetDeg = flexionToDegrees(clampedPct);
+
+      clearAnimTimers();
+      setSliderPose(target);
+      setPreviewPose(target);
+      setActiveGestureId(`TEST_${finger.key.toUpperCase()}`);
+      setCurrentSignMeaning(`${finger.name} (${finger.nameAr}) — ${targetDeg}°`);
+      setCurrentGloss(
+        `${finger.channel} · ${clampedPct}% flex (${targetDeg}°)${isolate ? " · Isolated" : " · Combined"}`
+      );
+      setConfidence(null);
+      setMethodLabel("FINGER TEST");
+
+      if (autoReturn) {
+        const tReturn = window.setTimeout(() => {
+          const returned = isolate ? [...REST_POSE] : target.map((v, idx) => (idx === fingerIndex ? 0 : v));
+          setPreviewPose(returned);
+          setSliderPose(returned);
+        }, effectiveMoveMs + effectiveHoldMs);
+        animTimersRef.current.push(tReturn);
+      }
+
+      setBusy(true);
+      setFeedback(`Testing ${finger.name} (${finger.channel}) -> ${clampedPct}% (${targetDeg}°)...`);
+      try {
+        const res = await fetch("/api/v1/pose", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ p: target, move_ms: effectiveMoveMs, hold_ms: effectiveHoldMs }),
+        });
+        const data = await res.json();
+        setFeedback(
+          data.execution?.ok
+            ? `Queued ${finger.name} (${finger.channel}) -> ${targetDeg}° on ESP32`
+            : `3D Preview (${finger.name} ${targetDeg}°) · Hardware: ${data.execution?.detail || data.error || "offline"}`
+        );
+        refresh();
+      } catch {
+        setFeedback(`3D Preview (${finger.name} ${targetDeg}°) · Network unreachable`);
+      } finally {
+        setBusy(false);
+      }
+    },
+    [clearAnimTimers, headers, holdMs, moveMs, refresh, sliderPose]
+  );
+
   const emergencyStop = useCallback(async () => {
     clearAnimTimers();
     setMethodLabel("ESTOP");
@@ -300,7 +363,7 @@ export function useHandConsole() {
     setPreviewPose(REST_POSE);
     setActiveGestureId("OPEN_HAND");
     setCurrentSignMeaning("Open Hand / Rest");
-    setCurrentGloss("OPEN_HAND · All 5 digits reset to 0°");
+    setCurrentGloss("OPEN_HAND · All 5 digits reset to 90° (default open)");
     setConfidence(1.0);
     setMethodLabel("RESET");
     setFeedback("Resetting pose & clearing e-stop...");
@@ -349,6 +412,7 @@ export function useHandConsole() {
     runGesture,
     updateSliderLocal,
     sendPose,
+    testSingleFinger,
     emergencyStop,
     resetDevice,
   };

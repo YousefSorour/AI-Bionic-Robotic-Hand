@@ -1,5 +1,7 @@
 "use client";
 
+import { Activity, Cpu, Terminal } from "lucide-react";
+import { FINGER_SPECS, flexionToDegrees } from "@/lib/fingers";
 import type { ActivityEvent, DeviceHealth } from "@/lib/types";
 
 interface CapabilitiesBentoProps {
@@ -18,30 +20,21 @@ interface CapabilitiesBentoProps {
   busy: boolean;
 }
 
-const FINGERS = [
-  { name: "Thumb", ch: "CH0" },
-  { name: "Index", ch: "CH1" },
-  { name: "Middle", ch: "CH2" },
-  { name: "Ring", ch: "CH3" },
-  { name: "Little", ch: "CH4" },
-];
-
 const PIPELINE_STEPS = [
-  { step: "01", title: "Text & Portal Input", desc: "Vercel UI, Telegram Bot, or Captive Portal" },
-  { step: "02", title: "Arabic Normalizer & AI", desc: "Whole-token rules + negation/question guard" },
-  { step: "03", title: "Safety Validator", desc: "150–5000ms bounds, >=500ms full sweep, 5 DoF" },
-  { step: "04", title: "ESP32 100 Hz Loop", desc: "Smoothstep easing -> PCA9685 -> MG995R" },
+  { step: "01", title: "Input Normalization", desc: "Vercel UI, Captive Portal, or Telegram dispatch" },
+  { step: "02", title: "Arabic & English Parser", desc: "Token rules + negation & question safety guard" },
+  { step: "03", title: "Kinematic Limiter", desc: "150–5000ms bounds, >=500ms sweep, 5 DoF check" },
+  { step: "04", title: "100 Hz Actuation", desc: "Smoothstep interpolation -> PCA9685 -> MG995R" },
 ];
 
 const STACK_BADGES = [
-  "ESP32-D0WD-V3 / C3",
-  "PCA9685 16-Ch I2C",
-  "5x MG995R Servos",
-  "SoftAP Captive Portal",
+  "ESP32-D0WD-V3",
+  "PCA9685 16-CH I2C",
+  "5x MG995R",
+  "SoftAP Portal",
   "Next.js App Router",
-  "React Three Fiber",
-  "Upstash Redis Sync",
-  "FastAPI + Telegram v22",
+  "Three.js / R3F",
+  "Supabase Edge KV",
 ];
 
 export default function CapabilitiesBento({
@@ -60,44 +53,39 @@ export default function CapabilitiesBento({
   busy,
 }: CapabilitiesBentoProps) {
   return (
-    <section id="kinematics" className="section-block">
-      <div className="section-head">
-        <span className="section-kicker mono">CAPABILITIES &amp; TELEMETRY</span>
-        <h2>Closed-Loop Kinematics &amp; Deterministic Safety</h2>
-        <p className="sub">
-          Every finger maps linearly from 0% (open, 0°) to 100% (flexed, 180°) through calibrated pulse bounds.
-        </p>
-      </div>
-
+    <section className="section-block">
       <div className="bento-grid">
-        {/* Card 1: Kinematics & Joint Telemetry */}
+        {/* Card 1: Joint Telemetry & Custom Pose */}
         <article className="bento-card">
           <div className="bento-head">
-            <h3>Kinematics &amp; Joint Telemetry</h3>
+            <h3 className="bento-title">
+              <Activity size={15} strokeWidth={1.5} />
+              <span>Joint Telemetry</span>
+            </h3>
             <span className="mono badge-soft">
               {online && health?.state === "executing" ? "LIVE HARDWARE" : "60 FPS 3D"}
             </span>
           </div>
 
           <div className="telemetry-list">
-            {FINGERS.map((f, idx) => {
-              const pct = Math.round(activePose[idx] ?? 0);
-              const deg = Math.round((pct / 100) * 180);
+            {FINGER_SPECS.map((f) => {
+              const pct = Math.round(activePose[f.index] ?? 0);
+              const deg = flexionToDegrees(pct);
               return (
-                <div key={f.name} className="telemetry-item">
+                <div key={f.key} className="telemetry-item">
                   <div className="telemetry-label">
                     <span>{f.name}</span>
-                    <span className="mono muted-text">{f.ch}</span>
+                    <span className="mono muted-text">{f.channel}</span>
                   </div>
                   <input
                     type="range"
                     min={0}
                     max={100}
-                    value={sliderPose[idx] ?? 0}
+                    value={sliderPose[f.index] ?? 0}
                     aria-label={`${f.name} flexion percentage`}
                     onChange={(e) => {
                       const next = [...sliderPose];
-                      next[idx] = Number(e.target.value);
+                      next[f.index] = Number(e.target.value);
                       onSliderChange(next);
                     }}
                   />
@@ -112,19 +100,19 @@ export default function CapabilitiesBento({
 
           <div className="preset-quick-row">
             <button type="button" className="btn-ghost sm" onClick={() => onSendPose([0, 0, 0, 0, 0])}>
-              0% Open (0°)
+              0% Open (90°)
             </button>
             <button type="button" className="btn-ghost sm" onClick={() => onSendPose([50, 50, 50, 50, 50])}>
-              50% Half (90°)
+              50% Half (45°)
             </button>
             <button type="button" className="btn-ghost sm" onClick={() => onSendPose([100, 100, 100, 100, 100])}>
-              100% Fist (180°)
+              100% Fist (0°)
             </button>
           </div>
 
           <div className="timing-row">
             <label className="mono">
-              MOVE (ms)
+              MOVE (MS)
               <input
                 type="number"
                 min={150}
@@ -134,7 +122,7 @@ export default function CapabilitiesBento({
               />
             </label>
             <label className="mono">
-              HOLD (ms)
+              HOLD (MS)
               <input
                 type="number"
                 min={0}
@@ -152,8 +140,11 @@ export default function CapabilitiesBento({
         {/* Card 2: Sign-to-Motion Pipeline & Live Log */}
         <article className="bento-card">
           <div className="bento-head">
-            <h3>Sign-to-Motion Pipeline</h3>
-            <span className="mono badge-soft">3 TRUST LAYERS</span>
+            <h3 className="bento-title">
+              <Terminal size={15} strokeWidth={1.5} />
+              <span>Actuation Pipeline</span>
+            </h3>
+            <span className="mono badge-soft">3 SAFETY GATES</span>
           </div>
 
           <div className="pipeline-steps">
@@ -168,7 +159,7 @@ export default function CapabilitiesBento({
             ))}
           </div>
 
-          <div className="log-head mono">RECENT EXECUTION LOG</div>
+          <div className="log-head mono">EXECUTION STREAM</div>
           <ul className="activity-log mono">
             {events.length === 0 ? (
               <li>Awaiting commands or ESP32 sync...</li>
@@ -184,16 +175,19 @@ export default function CapabilitiesBento({
           </ul>
         </article>
 
-        {/* Card 3: Hardware & SDK Compatibility */}
+        {/* Card 3: Hardware & Cloud Sync Status */}
         <article className="bento-card">
           <div className="bento-head">
-            <h3>Hardware &amp; Cloud Sync</h3>
+            <h3 className="bento-title">
+              <Cpu size={15} strokeWidth={1.5} />
+              <span>Hardware &amp; Cloud Sync</span>
+            </h3>
             <span className="mono badge-soft">{storage.toUpperCase()}</span>
           </div>
 
           <p className="sub">
-            Dual-path architecture: local LAN HTTP (`http://bionic-hand.local`) or outbound TLS polling to Vercel
-            from anywhere over mobile hotspot or Wi-Fi.
+            Dual-path architecture: local LAN HTTP (`http://bionic-hand.local`) or outbound HTTPS polling to Vercel
+            over Wi-Fi or mobile hotspot.
           </p>
 
           <div className="sdk-badges">

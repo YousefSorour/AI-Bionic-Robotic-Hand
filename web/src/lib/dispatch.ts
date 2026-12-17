@@ -2,7 +2,7 @@ import { getGesture } from "./gesture-engine";
 import { appendEvent, enqueueCommands, getHealth, getQueue } from "./store";
 import type { DeviceCommand } from "./types";
 
-const OFFLINE_THRESHOLD_MS = 6000;
+const OFFLINE_THRESHOLD_MS = 15000;
 
 export interface DispatchOutcome {
   ok: boolean;

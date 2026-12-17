@@ -4,6 +4,7 @@
 #include <WebServer.h>
 #include <WiFi.h>
 
+#include "cloud_client.h"
 #include "config.h"
 #include "hand_controller.h"
 #include "wifi_manager.h"
@@ -46,23 +47,67 @@ const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
     <input id="ssid" required maxlength="32" placeholder="e.g. MyWiFi">
     <label>Wi-Fi Password</label>
     <input id="pass" type="password" maxlength="64" placeholder="Leave empty if open network">
-    <label>Vercel Control URL (optional)</label>
-    <input id="cloud" type="url" maxlength="160" placeholder="https://your-app.vercel.app">
+    <label>Vercel Control URL</label>
+    <input id="cloud" type="url" maxlength="160" value="https://ai-bionic-hand.vercel.app" placeholder="https://ai-bionic-hand.vercel.app">
     <label>Device Token (leave blank to keep current)</label>
     <input id="tok" type="password" maxlength="64" placeholder="Keep existing token">
     <button type="submit">Save &amp; Connect</button>
   </form>
   <div id="msg" class="msg"></div>
+  <a id="go" href="https://ai-bionic-hand.vercel.app" style="display:none;margin-top:12px;text-align:center;padding:12px;border-radius:10px;background:#10b981;color:#041a28;font-weight:700;text-decoration:none">Open Vercel Control &rarr;</a>
 </div>
 <script>
+const DEFAULT_CLOUD = 'https://ai-bionic-hand.vercel.app';
+let pollTimer = null;
+let redirecting = false;
+function targetUrl(){
+  const v = (document.getElementById('cloud').value || '').trim();
+  return v || DEFAULT_CLOUD;
+}
+function triggerRedirect(){
+  if(redirecting) return;
+  redirecting = true;
+  const u = targetUrl();
+  const a = document.getElementById('go');
+  a.href = u;
+  a.style.display = 'block';
+  window.location.replace(u);
+}
 async function loadCurrent(){
   try{
     const r = await fetch('/api/wifi/status');
     const d = await r.json();
     if(d.ssid) document.getElementById('ssid').value = d.ssid;
     if(d.cloud_url) document.getElementById('cloud').value = d.cloud_url;
-    if(d.connected) show('Connected to '+d.ssid+' ('+d.ip+')', true);
+    if(d.connected){
+      const a = document.getElementById('go');
+      a.href = targetUrl();
+      a.style.display = 'block';
+      show('Connected to '+d.ssid+' ('+d.ip+'). Switching off setup hotspot and opening Vercel...', true);
+      setTimeout(triggerRedirect, 6500);
+    }
   }catch(e){}
+}
+async function pollStatus(){
+  try{
+    const r = await fetch('/api/wifi/status', {cache:'no-store'});
+    if(!r.ok) return;
+    const d = await r.json();
+    if(d.connected){
+      clearInterval(pollTimer);
+      pollTimer = null;
+      const a = document.getElementById('go');
+      a.href = targetUrl();
+      a.style.display = 'block';
+      show('ESP32 online on "'+d.ssid+'" ('+d.ip+')! Redirecting to Vercel in 6s...', true);
+      setTimeout(triggerRedirect, 6500);
+    }
+  }catch(e){
+    // Once AP closes and phone falls back onto internet, go straight to Vercel.
+    clearInterval(pollTimer);
+    pollTimer = null;
+    triggerRedirect();
+  }
 }
 async function scan(){
   const box = document.getElementById('nets');
@@ -83,19 +128,21 @@ async function scan(){
 }
 async function save(ev){
   ev.preventDefault();
-  show('Saving and connecting...', true);
+  redirecting = false;
+  show('Saving and connecting ESP32 to Wi-Fi...', true);
   const body = {
     ssid: document.getElementById('ssid').value,
     password: document.getElementById('pass').value,
-    cloud_url: document.getElementById('cloud').value,
+    cloud_url: targetUrl(),
     device_token: document.getElementById('tok').value
   };
   try{
     const r = await fetch('/api/wifi/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const d = await r.json();
     if(r.ok){
-      show('Saved! Connecting to "'+body.ssid+'". Check the status or your Vercel dashboard in ~10s.', true);
-      setTimeout(loadCurrent, 5000);
+      show('Saved! Connecting to "'+body.ssid+'". Waiting for ESP32 confirmation...', true);
+      if(pollTimer) clearInterval(pollTimer);
+      pollTimer = setInterval(pollStatus, 1000);
     } else {
       show(d.message || d.error || 'Failed to save', false);
     }
@@ -175,6 +222,7 @@ void handleWifiStatus() {
   doc["ssid"] = wifi_manager::currentSsid();
   doc["cloud_url"] = wifi_manager::cloudUrl();
   doc["connected"] = wifi_manager::connected();
+  doc["cloud_ok"] = cloud_client::lastSyncOk();
   doc["ip"] = wifi_manager::localIpString();
   doc["portal"] = wifi_manager::portalActive();
   sendJson(200, doc);
@@ -369,9 +417,13 @@ void begin() {
   server.on("/api/wifi/scan", HTTP_GET, handleWifiScan);
   server.on("/api/wifi/save", HTTP_POST, handleWifiSave);
   server.on("/generate_204", HTTP_GET, handlePortalRedirect);
+  server.on("/gen_204", HTTP_GET, handlePortalRedirect);
   server.on("/hotspot-detect.html", HTTP_GET, handlePortalRedirect);
+  server.on("/library/test/success.html", HTTP_GET, handlePortalRedirect);
   server.on("/fwlink", HTTP_GET, handlePortalRedirect);
   server.on("/connecttest.txt", HTTP_GET, handlePortalRedirect);
+  server.on("/redirect", HTTP_GET, handlePortalRedirect);
+  server.on("/canonical.html", HTTP_GET, handlePortalRedirect);
   server.on("/ncsi.txt", HTTP_GET, handlePortalRedirect);
 
   server.onNotFound(handlePortalRedirect);
