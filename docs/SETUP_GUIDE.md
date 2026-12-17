@@ -124,7 +124,10 @@ long polling, so no public IP or port forwarding is needed.
    ```
    Edit `esp32/include/secrets.h`: set `WIFI_SSID` and `WIFI_PASSWORD` of a **2.4 GHz** network (the
    ESP32 cannot join 5 GHz-only Wi-Fi). Set `DEVICE_TOKEN` to **exactly** the same value as
-   `DEVICE_TOKEN` in `.env`. `secrets.h` is git-ignored.
+   `DEVICE_TOKEN` in `.env`. Set `WIFI_AP_PASSWORD` (8–63 characters) — the password of the
+   `BionicHand-Setup` hotspot the board opens when it cannot join Wi-Fi; the firmware will not compile
+   without it and will not open the hotspot with the placeholder value. On that hotspot's setup page,
+   saving needs the current `DEVICE_TOKEN`, and the cloud URL must be `https://`. `secrets.h` is git-ignored.
 4. **Choose your board's environment** in `esp32/platformio.ini`:
 
    | Your board | Environment |
@@ -218,6 +221,40 @@ Backend (terminal 1) and bot (terminal 2) running, ESP32 powered and calibrated:
 2. Set `LLM_ENABLED=true` in `.env` and restart the backend.
 3. Try `ازيك يا صاحبي عامل ايه` in `tools\try_ai.py --llm`: `method=llm`, `GREETING`.
 Each LLM call costs a small amount of money. Exact phrases are answered by the free rules tier and never reach the API.
+
+## 11. Optional: the website (`web/`)
+
+The website is a second way to control the hand (3D hand, text box, gesture buttons, finger sliders,
+stop/reset). It has **no AI of its own**: the text box sends the message to the FastAPI backend
+(`POST /api/v1/interpret`, the same AI the Telegram bot uses), then queues the chosen gestures. The ESP32
+fetches them by checking in with the website over the internet (`/api/v1/device/sync`), so the
+hand does not need to be on the same Wi-Fi as the website.
+
+```
+Website text box → Next.js server → FastAPI /api/v1/interpret (the AI) → gesture IDs
+                         ↓ queue
+ESP32 checks in every 0.2–0.5 s ← picks up the command → servos
+```
+
+Run it locally (needs [Node.js](https://nodejs.org) 22+):
+
+1. Start the backend (step 6, terminal 1).
+2. Create `web/.env.local` from `web/.env.example`. Set `BACKEND_API_KEY` to the same value as in the
+   root `.env`, and set `BACKEND_URL=http://127.0.0.1:8000`.
+3. Run:
+   ```powershell
+   cd web
+   npm ci
+   npm test
+   npm run dev
+   ```
+4. Open http://localhost:3000. Without an ESP32 checking in, typing a message shows the AI's
+   decision, but the hand status says **device offline**.
+
+To use it from anywhere, deploy `web/` to Vercel and the backend to an `https://` host. Set
+`BACKEND_URL`, `BACKEND_API_KEY`, `CONTROL_PASSCODE` (8+ characters; the deployed site refuses control
+without it), `DEVICE_TOKEN`, and the Upstash Redis variables. On the ESP32, enter the site's
+`https://` address on the `BionicHand-Setup` hotspot page or in `CLOUD_BASE_URL` in `secrets.h`.
 
 ---
 

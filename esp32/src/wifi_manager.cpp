@@ -11,6 +11,9 @@
 #ifndef CLOUD_BASE_URL
 #define CLOUD_BASE_URL ""
 #endif
+#ifndef WIFI_AP_PASSWORD
+#error "Add WIFI_AP_PASSWORD (8-63 characters) to esp32/include/secrets.h - see secrets.example.h"
+#endif
 
 namespace wifi_manager {
 namespace {
@@ -71,8 +74,19 @@ void startStaConnect() {
 
 void startPortal() {
   if (apActive) return;
+  // The setup page can change Wi-Fi, cloud URL and device token, so the hotspot is
+  // WPA2-protected and refuses to start with a missing or placeholder password.
+  const size_t pwLen = strlen(WIFI_AP_PASSWORD);
+  if (pwLen < 8 || pwLen > 63 || strcmp(WIFI_AP_PASSWORD, "change-me-setup") == 0) {
+    Serial.println("[wifi] setup hotspot NOT started: set a real WIFI_AP_PASSWORD (8-63 chars) in secrets.h");
+    return;
+  }
   WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(WIFI_AP_SSID);  // open AP so phones pop up the captive portal automatically
+  if (!WiFi.softAP(WIFI_AP_SSID, WIFI_AP_PASSWORD)) {
+    Serial.println("[wifi] setup hotspot failed to start");
+    WiFi.mode(WIFI_STA);
+    return;
+  }
   delay(100);
   dnsServer.start(DNS_PORT, "*", WiFi.softAPIP());
   apActive = true;

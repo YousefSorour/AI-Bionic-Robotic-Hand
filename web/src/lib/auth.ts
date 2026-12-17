@@ -20,13 +20,41 @@ export function requireDeviceToken(req: Request): NextResponse | null {
   return null;
 }
 
+// A deployed site is reachable by anyone with the link, so control fails closed:
+// in production every control/status endpoint refuses to run until a passcode is
+// configured. Only `next dev` (NODE_ENV=development) may run without one.
+export const MIN_PASSCODE_LENGTH = 8;
+
+function configuredPasscode(): string {
+  return (process.env.CONTROL_PASSCODE ?? "").trim();
+}
+
+function openAccessAllowed(): boolean {
+  return process.env.REQUIRE_CONTROL_PASSCODE !== "true";
+}
+
 export function isPasscodeRequired(): boolean {
-  return (process.env.CONTROL_PASSCODE ?? "").trim().length > 0;
+  return configuredPasscode().length > 0 || !openAccessAllowed();
 }
 
 export function requireControlPasscode(req: Request): NextResponse | null {
-  const expected = (process.env.CONTROL_PASSCODE ?? "").trim();
-  if (!expected) return null;
+  const expected = configuredPasscode();
+  if (!expected) {
+    if (openAccessAllowed()) return null;
+    return NextResponse.json(
+      {
+        error: "passcode_not_configured",
+        message: "Set CONTROL_PASSCODE (at least 8 characters) in the deployment's environment variables.",
+      },
+      { status: 503 }
+    );
+  }
+  if (expected.length < MIN_PASSCODE_LENGTH) {
+    return NextResponse.json(
+      { error: "passcode_too_short", message: `CONTROL_PASSCODE must be at least ${MIN_PASSCODE_LENGTH} characters.` },
+      { status: 503 }
+    );
+  }
   const provided = req.headers.get("x-control-passcode") ?? "";
   if (!safeEqual(provided, expected)) {
     return NextResponse.json({ error: "invalid or missing passcode" }, { status: 401 });

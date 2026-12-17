@@ -6,6 +6,7 @@
 #include <WiFiClient.h>
 #include <WiFiClientSecure.h>
 
+#include "cloud_ca.h"
 #include "config.h"
 #include "hand_controller.h"
 #include "http_api.h"
@@ -16,6 +17,8 @@ namespace {
 uint32_t lastSyncAt = 0;
 uint32_t nextIntervalMs = CLOUD_SYNC_IDLE_MS;
 bool syncOk = false;
+bool reportedFailure = false;
+bool warnedInsecureUrl = false;
 WiFiClient plainClient;
 WiFiClientSecure secureClient;
 HTTPClient http;
@@ -56,8 +59,8 @@ void syncOnce(const String& baseUrl, const String& token) {
 
   http.setReuse(true);
   http.setTimeout(CLOUD_HTTP_TIMEOUT_MS);
-  bool begun = baseUrl.startsWith("https://") ? http.begin(secureClient, endpoint)
-                                              : http.begin(plainClient, endpoint);
+  const bool https = baseUrl.startsWith("https://");
+  bool begun = https ? http.begin(secureClient, endpoint) : http.begin(plainClient, endpoint);
   if (!begun) {
     syncOk = false;
     return;
@@ -67,7 +70,12 @@ void syncOnce(const String& baseUrl, const String& token) {
 
   int code = http.POST(body);
   if (code != 200) {
-    if (syncOk) Serial.printf("[cloud] sync HTTP %d\n", code);
+    // A negative code on https is usually a TLS failure: the server's certificate
+    // does not chain to a root in cloud_ca.h (or the URL is not the real site).
+    if (syncOk || !reportedFailure) {
+      Serial.printf("[cloud] sync failed: HTTP %d (%s)\n", code, HTTPClient::errorToString(code).c_str());
+      reportedFailure = true;
+    }
     syncOk = false;
     http.end();
     return;
@@ -76,6 +84,7 @@ void syncOnce(const String& baseUrl, const String& token) {
   String respBody = http.getString();
   http.end();
   syncOk = true;
+  reportedFailure = false;
 
   JsonDocument resp;
   if (deserializeJson(resp, respBody)) return;
@@ -103,11 +112,24 @@ void syncOnce(const String& baseUrl, const String& token) {
   }
   nextIntervalMs = (hand.snapshot().state == DeviceState::Executing) ? CLOUD_SYNC_ACTIVE_MS : CLOUD_SYNC_IDLE_MS;
 }
+
+// Plain http:// would send the device token in clear text and let anyone on the
+// path inject commands, so it is refused unless explicitly enabled for LAN testing.
+bool urlAllowed(const String& baseUrl) {
+  if (baseUrl.startsWith("https://")) return true;
+  if (CLOUD_ALLOW_PLAIN_HTTP && baseUrl.startsWith("http://")) return true;
+  if (!warnedInsecureUrl) {
+    Serial.printf("[cloud] refusing cloud URL \"%s\": must start with https://\n", baseUrl.c_str());
+    warnedInsecureUrl = true;
+  }
+  return false;
+}
 }  // namespace
 
 void begin() {
-  // Lab prototype: accept Vercel TLS certs without pinning root CAs that expire.
-  secureClient.setInsecure();
+  // Verify the server certificate against the pinned roots in cloud_ca.h, so a
+  // device on the same network cannot impersonate the web app and send commands.
+  secureClient.setCACert(CLOUD_ROOT_CA_BUNDLE);
   secureClient.setTimeout(CLOUD_HTTP_TIMEOUT_MS / 1000 + 1);
   plainClient.setTimeout(CLOUD_HTTP_TIMEOUT_MS / 1000 + 1);
 }
@@ -115,7 +137,7 @@ void begin() {
 void update(uint32_t now) {
   if (!wifi_manager::connected()) return;
   String baseUrl = wifi_manager::cloudUrl();
-  if (baseUrl.isEmpty()) return;
+  if (baseUrl.isEmpty() || !urlAllowed(baseUrl)) return;
   if (now - lastSyncAt < nextIntervalMs) return;
   lastSyncAt = now;
   syncOnce(baseUrl, wifi_manager::deviceToken());
