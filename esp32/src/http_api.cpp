@@ -15,54 +15,143 @@ WebServer server(80);
 const char* HEADER_KEYS[] = {"X-Device-Token"};
 
 const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bionic Hand Wi-Fi Setup</title>
+<title>BIONIC HAND // WI-FI SETUP</title>
 <style>
-  body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:16px}
-  .card{max-width:440px;margin:0 auto;background:#1e293b;border-radius:14px;padding:20px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
-  h1{font-size:20px;margin:0 0 6px}
-  .sub{color:#94a3b8;font-size:13px;margin:0 0 16px}
-  label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
-  input{width:100%;box-sizing:border-box;padding:10px 12px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:#f8fafc;font-size:15px}
-  button{width:100%;padding:12px;margin-top:16px;border:0;border-radius:10px;background:#3b82f6;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
-  button.sec{background:#334155;margin-top:8px;font-size:13px;padding:9px}
-  .nets{margin:10px 0;display:flex;flex-direction:column;gap:6px}
-  .net{display:flex;justify-content:space-between;padding:8px 10px;background:#0f172a;border:1px solid #334155;border-radius:8px;cursor:pointer;font-size:13px}
-  .msg{margin-top:12px;padding:10px;border-radius:8px;background:#0f172a;font-size:13px;display:none}
-  .ok{border:1px solid #22c55e;color:#86efac}
-  .err{border:1px solid #ef4444;color:#fca5a5}
+  :root,[data-theme="light"]{
+    --bg:#FAFAFA;--surface:#FFFFFF;--surface-alt:#F4F4F5;--pill:#FFFFFF;
+    --hud:rgba(250,250,250,.92);--border:#E4E4E7;--border-hi:#D4D4D8;
+    --text:#18181B;--muted:#52525B;--dim:#71717A;--cyan:#007A8C;
+    --emerald:#059669;--red:#DC2626;--dot:rgba(24,24,27,.10);--grid:rgba(24,24,27,.04);
+    --btn-bg:#18181B;--btn-ink:#FFFFFF;
+  }
+  [data-theme="dark"]{
+    --bg:#09090B;--surface:#111114;--surface-alt:#18181B;--pill:#18181B;
+    --hud:rgba(9,9,11,.90);--border:#27272A;--border-hi:#3F3F46;
+    --text:#F4F4F5;--muted:#A1A1AA;--dim:#71717A;--cyan:#00F0FF;
+    --emerald:#10B981;--red:#EF4444;--dot:rgba(255,255,255,.07);--grid:rgba(255,255,255,.03);
+    --btn-bg:#F4F4F5;--btn-ink:#09090B;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;min-height:100vh;color:var(--text);background-color:var(--bg);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:13px;line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+    background-image:
+      radial-gradient(var(--dot) 1px,transparent 1px),
+      linear-gradient(to right,var(--grid) 1px,transparent 1px),
+      linear-gradient(to bottom,var(--grid) 1px,transparent 1px);
+    background-size:24px 24px,120px 120px,120px 120px;
+  }
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase}
+  .nav{position:sticky;top:0;z-index:20;height:64px;background:var(--hud);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
+  .nav-in{max-width:640px;height:100%;margin:0 auto;padding:0 20px;border-left:1px solid var(--border);border-right:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .brand{display:inline-flex;align-items:center;gap:10px;color:var(--text);font-weight:700;font-size:13px;text-decoration:none}
+  .nav-r{display:flex;align-items:center;gap:8px}
+  .pill{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:4px;border:1px solid var(--border);background:var(--pill);font-size:11px;font-weight:600;color:var(--text)}
+  .pill.live{border-color:rgba(5,150,105,.45)}
+  .pill.off{border-color:rgba(220,38,38,.35)}
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--red);box-shadow:0 0 0 3px rgba(220,38,38,.18)}
+  .pill.live .dot{background:var(--emerald);box-shadow:0 0 0 3px rgba(16,185,129,.22)}
+  .shell{max-width:640px;min-height:calc(100vh - 64px);margin:0 auto;padding:24px 20px 48px;border-left:1px solid var(--border);border-right:1px solid var(--border)}
+  .kicker{font-size:11px;font-weight:600;color:var(--cyan);margin-bottom:4px}
+  h1{font-size:20px;font-weight:600;letter-spacing:-.02em;margin:0 0 4px}
+  .sub{margin:0 0 18px;color:var(--muted);font-size:12.5px}
+  .frame{position:relative}
+  .ch{position:absolute;font-size:12px;line-height:1;color:var(--border-hi);user-select:none;pointer-events:none;z-index:2}
+  .tl{top:-7px;left:-7px}.tr{top:-7px;right:-7px}.bl{bottom:-7px;left:-7px}.br{bottom:-7px;right:-7px}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:18px}
+  .card-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:12px;margin-bottom:14px;border-bottom:1px solid var(--border);font-size:11px;color:var(--muted);font-weight:600}
+  .scan-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  label{display:block;font-size:11px;font-weight:600;color:var(--muted);margin:12px 0 5px}
+  input{width:100%;padding:9px 11px;border-radius:4px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text);font-family:inherit;font-size:13px;outline:none;transition:border-color .15s}
+  input:focus{border-color:var(--cyan)}
+  button,.cta{font-family:inherit;border-radius:4px;font-size:12px;font-weight:600;cursor:pointer;transition:background-color .15s,border-color .15s,color .15s}
+  .btn-p{width:100%;margin-top:16px;padding:10px 14px;border:1px solid var(--btn-bg);background:var(--btn-bg);color:var(--btn-ink)}
+  .btn-p:hover{background:var(--cyan);border-color:var(--cyan);color:#FFF}
+  .btn-g{padding:6px 10px;border:1px solid var(--border);background:var(--surface-alt);color:var(--text)}
+  .btn-g:hover{border-color:var(--border-hi)}
+  .nets{margin:8px 0 14px;display:flex;flex-direction:column;gap:5px}
+  .net{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:var(--surface-alt);border:1px solid var(--border);border-radius:4px;cursor:pointer;font-size:12px}
+  .net:hover{border-color:var(--cyan)}
+  .rssi{font-size:10.5px;color:var(--dim)}
+  .msg{margin-top:14px;padding:10px 12px;border-radius:4px;background:var(--surface-alt);font-size:12px;display:none}
+  .ok{border:1px solid rgba(5,150,105,.55);color:var(--emerald)}
+  .err{border:1px solid rgba(220,38,38,.55);color:var(--red)}
+  .cta{display:none;margin-top:12px;padding:10px 14px;text-align:center;text-decoration:none;background:var(--emerald);color:#FFF;border:1px solid var(--emerald)}
 </style>
 </head>
 <body>
-<div class="card">
-  <h1>AI Bionic Hand Setup</h1>
-  <p class="sub">Connect the robotic arm to Wi-Fi and optionally link your Vercel control URL.
-  Saving requires the current device token (DEVICE_TOKEN in secrets.h).</p>
-  <button type="button" class="sec" onclick="scan()">Scan Wi-Fi Networks</button>
-  <div id="nets" class="nets"></div>
-  <form onsubmit="return save(event)">
-    <label>Wi-Fi Name (SSID)</label>
-    <input id="ssid" required maxlength="32" placeholder="e.g. MyWiFi">
-    <label>Wi-Fi Password</label>
-    <input id="pass" type="password" maxlength="64" placeholder="Leave empty if open network">
-    <label>Vercel Control URL</label>
-    <input id="cloud" type="url" maxlength="160" pattern="https://.*" value="https://ai-bionic-hand.vercel.app" placeholder="https://ai-bionic-hand.vercel.app">
-    <label>Current Device Token (required)</label>
-    <input id="cur" type="password" required maxlength="64" placeholder="Token currently on the device">
-    <label>New Device Token (optional)</label>
-    <input id="tok" type="password" maxlength="64" placeholder="Leave blank to keep current">
-    <button type="submit">Save &amp; Connect</button>
-  </form>
-  <div id="msg" class="msg"></div>
-  <a id="go" href="https://ai-bionic-hand.vercel.app" style="display:none;margin-top:12px;text-align:center;padding:12px;border-radius:10px;background:#10b981;color:#041a28;font-weight:700;text-decoration:none">Open Vercel Control &rarr;</a>
-</div>
+<header class="nav">
+  <div class="nav-in">
+    <span class="brand mono">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="1" y="1" width="22" height="22" rx="3" stroke="currentColor" stroke-width="1.5"/>
+        <path d="M7.5 16.5V9.5M10.5 16.5V6.5M13.5 16.5V7.5M16.5 16.5V10M6 13L7.5 11.5" stroke="var(--cyan)" stroke-width="1.5" stroke-linecap="square"/>
+        <rect x="10" y="18.2" width="4" height="1.5" fill="currentColor"/>
+      </svg>
+      <span>BIONIC HAND // WI-FI</span>
+    </span>
+    <div class="nav-r">
+      <span id="espPill" class="pill mono off"><span class="dot"></span><span id="espTxt">AP SETUP</span></span>
+      <button type="button" id="themeBtn" class="btn-g mono" onclick="toggleTheme()">DARK</button>
+    </div>
+  </div>
+</header>
+<main class="shell">
+  <div class="kicker mono">PORTABLE PROVISIONING // CAPTIVE BRIDGE</div>
+  <h1>ESP32 Wi-Fi &amp; Cloud Setup</h1>
+  <p class="sub">Connect the 5-DoF bionic arm to Wi-Fi and link your Vercel actuation console. Saving requires the current device token (DEVICE_TOKEN in secrets.h).</p>
+  <div class="frame">
+    <span class="ch tl mono">+</span><span class="ch tr mono">+</span>
+    <span class="ch bl mono">+</span><span class="ch br mono">+</span>
+    <section class="card">
+      <div class="card-hd mono">
+        <span>HARDWARE // NETWORK CREDENTIALS</span>
+        <span>SoftAP 192.168.4.1</span>
+      </div>
+      <div class="scan-row">
+        <span class="mono" style="font-size:11px;color:var(--dim)">AVAILABLE 2.4 GHZ SSIDS</span>
+        <button type="button" class="btn-g mono" onclick="scan()">Scan Networks</button>
+      </div>
+      <div id="nets" class="nets"></div>
+      <form onsubmit="return save(event)">
+        <label class="mono">Wi-Fi Name (SSID)</label>
+        <input id="ssid" required maxlength="32" placeholder="e.g. MyWiFi">
+        <label class="mono">Wi-Fi Password</label>
+        <input id="pass" type="password" maxlength="64" placeholder="Leave empty if open network">
+        <label class="mono">Vercel Control URL</label>
+        <input id="cloud" type="url" maxlength="160" pattern="https://.*" value="https://ai-bionic-hand.vercel.app" placeholder="https://ai-bionic-hand.vercel.app">
+        <label class="mono">Current Device Token (required)</label>
+        <input id="cur" type="password" required maxlength="64" placeholder="Token currently on the device">
+        <label class="mono">New Device Token (optional)</label>
+        <input id="tok" type="password" maxlength="64" placeholder="Leave blank to keep current">
+        <button type="submit" class="btn-p mono">Save &amp; Connect</button>
+      </form>
+      <div id="msg" class="msg"></div>
+      <a id="go" class="cta mono" href="https://ai-bionic-hand.vercel.app">Open Vercel Console &rarr;</a>
+    </section>
+  </div>
+</main>
 <script>
 const DEFAULT_CLOUD = 'https://ai-bionic-hand.vercel.app';
 let pollTimer = null;
 let redirecting = false;
+function toggleTheme(){
+  const r = document.documentElement;
+  const next = r.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+  r.setAttribute('data-theme', next);
+  document.getElementById('themeBtn').textContent = next === 'light' ? 'DARK' : 'LIGHT';
+}
+function setPill(connected){
+  const p = document.getElementById('espPill');
+  const t = document.getElementById('espTxt');
+  p.className = 'pill mono ' + (connected ? 'live' : 'off');
+  t.textContent = connected ? 'ESP CONNECTED' : 'AP SETUP';
+}
 function targetUrl(){
   const v = (document.getElementById('cloud').value || '').trim();
   return v || DEFAULT_CLOUD;
@@ -82,6 +171,7 @@ async function loadCurrent(){
     const d = await r.json();
     if(d.ssid) document.getElementById('ssid').value = d.ssid;
     if(d.cloud_url) document.getElementById('cloud').value = d.cloud_url;
+    setPill(!!d.connected);
     if(d.connected){
       const a = document.getElementById('go');
       a.href = targetUrl();
@@ -96,6 +186,7 @@ async function pollStatus(){
     const r = await fetch('/api/wifi/status', {cache:'no-store'});
     if(!r.ok) return;
     const d = await r.json();
+    setPill(!!d.connected);
     if(d.connected){
       clearInterval(pollTimer);
       pollTimer = null;
@@ -106,7 +197,6 @@ async function pollStatus(){
       setTimeout(triggerRedirect, 6500);
     }
   }catch(e){
-    // Once AP closes and phone falls back onto internet, go straight to Vercel.
     clearInterval(pollTimer);
     pollTimer = null;
     triggerRedirect();
@@ -114,7 +204,7 @@ async function pollStatus(){
 }
 async function scan(){
   const box = document.getElementById('nets');
-  box.innerHTML = '<div class="net">Scanning...</div>';
+  box.innerHTML = '<div class="net mono">Scanning 2.4 GHz spectrum...</div>';
   try{
     const r = await fetch('/api/wifi/scan');
     const d = await r.json();
@@ -122,7 +212,7 @@ async function scan(){
     (d.networks||[]).forEach(n=>{
       const el = document.createElement('div');
       el.className = 'net';
-      el.innerHTML = '<span>'+escapeHtml(n.ssid)+'</span><span>'+n.rssi+' dBm</span>';
+      el.innerHTML = '<span>'+escapeHtml(n.ssid)+'</span><span class="rssi mono">'+n.rssi+' dBm</span>';
       el.onclick = ()=>{ document.getElementById('ssid').value = n.ssid; };
       box.appendChild(el);
     });

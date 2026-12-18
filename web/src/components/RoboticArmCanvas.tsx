@@ -78,9 +78,9 @@ function ArticulatedFinger({
   const smoothFlex = useRef(0);
 
   useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
     const clamped = Math.max(0, Math.min(100, flexTarget)) / 100;
-    const alpha = 1 - Math.exp(-10 * delta);
-    smoothFlex.current = THREE.MathUtils.lerp(smoothFlex.current, clamped, alpha);
+    smoothFlex.current = THREE.MathUtils.damp(smoothFlex.current, clamped, 6.5, dt);
     const f = smoothFlex.current;
 
     if (isThumb) {
@@ -176,9 +176,10 @@ function RoboticHandAssembly({
   const isStandby = deviceState === "idle" || activeGestureId === "OPEN_HAND";
 
   useFrame((state, delta) => {
+    const dt = Math.min(delta, 0.05);
     const t = state.clock.elapsedTime;
     const avgFlex = pose.reduce((a, b) => a + b, 0) / 500;
-    avgRef.current = THREE.MathUtils.lerp(avgRef.current, avgFlex, 1 - Math.exp(-6 * delta));
+    avgRef.current = THREE.MathUtils.damp(avgRef.current, avgFlex, 5, dt);
     const breathAmp = isStandby ? 0.015 : 0.004;
     if (wristRef.current) {
       wristRef.current.rotation.x = avgRef.current * 0.1 + Math.sin(t * 1.15) * breathAmp;
@@ -290,7 +291,7 @@ export default function RoboticArmCanvas({
 
       <Canvas
         shadows
-        dpr={[1.5, 2.5]}
+        dpr={[1, 2]}
         style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
         camera={{ position: [0.72, 0.42, 5.65], fov: 40 }}
         gl={{ antialias: true, powerPreference: "high-performance" }}
@@ -320,6 +321,8 @@ export default function RoboticArmCanvas({
         />
 
         <ContactShadows
+          frames={1}
+          resolution={256}
           position={[0, -1.89, 0]}
           opacity={theme === "light" ? 0.35 : 0.55}
           scale={10}
