@@ -11,6 +11,16 @@ export interface GestureItem {
   name_en: string;
   handshape: string;
   linguistic_validation: string;
+  mechanical_validation?: string;
+  target_pose?: Record<string, number>;
+}
+
+export interface SequenceStepInput {
+  gestureId?: string;
+  label: string;
+  pose: number[];
+  move_ms: number;
+  hold_ms: number;
 }
 
 export interface StatusPayload {
@@ -18,6 +28,8 @@ export interface StatusPayload {
   last_seen_ms: number | null;
   storage: string;
   passcode_required: boolean;
+  llm_configured?: boolean;
+  llm_provider?: string | null;
   health: DeviceHealth | null;
   queue_length: number;
   events: ActivityEvent[];
@@ -57,6 +69,9 @@ export function useHandConsole() {
   const [busy, setBusy] = useState(false);
 
   const animTimersRef = useRef<number[]>([]);
+  const lastCamSyncAtRef = useRef<number>(0);
+  const lastCamPoseRef = useRef<number[]>(REST_POSE);
+  const camSyncInFlightRef = useRef<boolean>(false);
 
   const clearAnimTimers = useCallback(() => {
     for (const t of animTimersRef.current) window.clearTimeout(t);
@@ -293,6 +308,117 @@ export function useHandConsole() {
     [headers, holdMs, moveMs, refresh, sliderPose, updateSliderLocal]
   );
 
+  const sendSequence = useCallback(
+    async (steps: SequenceStepInput[], sequenceName = "RIGHT_HAND_SEQ") => {
+      if (steps.length === 0) return;
+      clearAnimTimers();
+      let offset = 0;
+
+      for (const s of steps) {
+        const poseArr = s.pose.map((v) => Math.max(0, Math.min(100, Math.round(v))));
+        const tStep = window.setTimeout(() => {
+          setActiveGestureId(s.gestureId || "SEQUENCE");
+          setCurrentSignMeaning(s.label);
+          setCurrentGloss(
+            `SEQ STEP · T:${poseArr[0]}% I:${poseArr[1]}% M:${poseArr[2]}% R:${poseArr[3]}% L:${poseArr[4]}%`
+          );
+          setConfidence(1.0);
+          setMethodLabel("SEQUENCE");
+          setPreviewPose(poseArr);
+          setSliderPose(poseArr);
+        }, offset);
+        animTimersRef.current.push(tStep);
+        offset += s.move_ms + s.hold_ms;
+      }
+
+      const tRest = window.setTimeout(() => {
+        setPreviewPose(REST_POSE);
+      }, offset);
+      animTimersRef.current.push(tRest);
+
+      setBusy(true);
+      setFeedback(`Executing right-hand sequence (${steps.length} steps)...`);
+      try {
+        const frames = steps.map((s) => ({
+          p: s.pose.map((v) => Math.max(0, Math.min(100, Math.round(v)))),
+          move_ms: s.move_ms,
+          hold_ms: s.hold_ms,
+        }));
+        const res = await fetch("/api/v1/pose", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ frames, label: sequenceName }),
+        });
+        const data = await res.json();
+        setFeedback(
+          data.execution?.ok
+            ? `Queued ${steps.length}-step sequence on ESP32`
+            : `3D Preview sequence active · Hardware: ${data.execution?.detail || data.error || "offline"}`
+        );
+        refresh();
+      } catch {
+        setFeedback("3D Preview sequence active · Network unreachable");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [clearAnimTimers, headers, refresh]
+  );
+
+  const applyCameraPose = useCallback(
+    async (
+      pose: number[],
+      detected?: { gestureId: string; nameAr: string; nameEn: string; handshape: string; confidence: number } | null,
+      syncToHardware = false
+    ) => {
+      const clamped = pose.slice(0, 5).map((v) => Math.max(0, Math.min(100, Math.round(v))));
+      while (clamped.length < 5) clamped.push(0);
+
+      clearAnimTimers();
+      setPreviewPose(clamped);
+      setSliderPose(clamped);
+
+      if (detected) {
+        setActiveGestureId(detected.gestureId);
+        setCurrentSignMeaning(`${detected.nameAr} — ${detected.nameEn}`);
+        setCurrentGloss(`CAMERA RECOGNITION · ${detected.handshape}`);
+        setConfidence(detected.confidence);
+        setMethodLabel("CAMERA AI");
+      } else {
+        setActiveGestureId("CAMERA_LIVE");
+        setCurrentSignMeaning("Live Camera Hand Mirror");
+        setCurrentGloss(`RIGHT HAND TRACKING · T:${clamped[0]}% I:${clamped[1]}% M:${clamped[2]}% R:${clamped[3]}% L:${clamped[4]}%`);
+        setConfidence(null);
+        setMethodLabel("CAMERA");
+      }
+
+      if (!syncToHardware || camSyncInFlightRef.current) return;
+      const now = Date.now();
+      const maxDelta = clamped.reduce((mx, v, idx) => Math.max(mx, Math.abs(v - (lastCamPoseRef.current[idx] ?? 0))), 0);
+      if (now - lastCamSyncAtRef.current < 750 || maxDelta < 12) return;
+
+      lastCamSyncAtRef.current = now;
+      lastCamPoseRef.current = clamped;
+      camSyncInFlightRef.current = true;
+      try {
+        const res = await fetch("/api/v1/pose", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ p: clamped, move_ms: 500, hold_ms: 400 }),
+        });
+        const data = await res.json().catch(() => null);
+        if (data?.execution?.ok) {
+          setFeedback(`Camera synced [${clamped.join(", ")}] -> ESP32`);
+        }
+      } catch {
+        // Ignore transient camera mirror send failures
+      } finally {
+        camSyncInFlightRef.current = false;
+      }
+    },
+    [clearAnimTimers, headers]
+  );
+
   const testSingleFinger = useCallback(
     async (
       fingerIndex: number,
@@ -309,7 +435,7 @@ export function useHandConsole() {
 
       const target = isolate ? [...REST_POSE] : [...sliderPose];
       target[fingerIndex] = clampedPct;
-      const targetDeg = flexionToDegrees(clampedPct);
+      const targetDeg = flexionToDegrees(clampedPct, fingerIndex);
 
       clearAnimTimers();
       setSliderPose(target);
@@ -369,7 +495,7 @@ export function useHandConsole() {
     setPreviewPose(REST_POSE);
     setActiveGestureId("OPEN_HAND");
     setCurrentSignMeaning("Open Hand / Rest");
-    setCurrentGloss("OPEN_HAND · All 5 digits reset to 90° (default open)");
+    setCurrentGloss("OPEN_HAND · Calibrated 0% extended (180°/170°)");
     setConfidence(1.0);
     setMethodLabel("RESET");
     setFeedback("Resetting pose & clearing e-stop...");
@@ -418,6 +544,8 @@ export function useHandConsole() {
     runGesture,
     updateSliderLocal,
     sendPose,
+    sendSequence,
+    applyCameraPose,
     testSingleFinger,
     emergencyStop,
     resetDevice,

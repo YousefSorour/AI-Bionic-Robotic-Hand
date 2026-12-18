@@ -41,7 +41,7 @@ export default function FingerTester({
           </span>
           <h2>Per-Finger Actuation &amp; Joint Angles</h2>
           <p className="sub">
-            Command individual PCA9685 channels (90° open → 0° closed) to validate servo travel and physical endpoints.
+            Command individual PCA9685 channels using calibrated Arduino Uno endpoints (180°/170° open → 30°–70° closed).
           </p>
         </div>
 
@@ -50,18 +50,18 @@ export default function FingerTester({
             type="button"
             className={`btn-chip ${isolate ? "active" : ""}`}
             onClick={() => setIsolate((prev) => !prev)}
-            title="When ON, testing one finger resets the other four to 90° open"
+            title="When ON, testing one finger resets the other four to 0% open"
           >
             <span className="mono">ISOLATE: {isolate ? "ON" : "OFF"}</span>
           </button>
           <button type="button" className="btn-ghost sm" disabled={busy} onClick={() => onSendPose([0, 0, 0, 0, 0])}>
-            All 90° Open
+            All Open (0%)
           </button>
           <button type="button" className="btn-ghost sm" disabled={busy} onClick={() => onSendPose([50, 50, 50, 50, 50])}>
-            All 45° Half
+            All Half (50%)
           </button>
           <button type="button" className="btn-ghost sm" disabled={busy} onClick={() => onSendPose([100, 100, 100, 100, 100])}>
-            All 0° Close
+            All Close (100%)
           </button>
         </div>
       </div>
@@ -69,9 +69,10 @@ export default function FingerTester({
       <div className="finger-test-grid">
         {FINGER_SPECS.map((f) => {
           const livePct = Math.round(activePose[f.index] ?? 0);
-          const liveDeg = flexionToDegrees(livePct);
+          const liveDeg = flexionToDegrees(livePct, f.index);
           const targetPct = Math.round(sliderPose[f.index] ?? 0);
-          const targetDeg = flexionToDegrees(targetPct);
+          const targetDeg = flexionToDegrees(targetPct, f.index);
+          const midDeg = flexionToDegrees(50, f.index);
 
           return (
             <article key={f.key} className="finger-card">
@@ -129,7 +130,7 @@ export default function FingerTester({
                   disabled={busy}
                   onClick={() => onTestFinger(f.index, 0, { isolate })}
                 >
-                  Open 90°
+                  Open {f.openAngle}°
                 </button>
                 <button
                   type="button"
@@ -137,7 +138,7 @@ export default function FingerTester({
                   disabled={busy}
                   onClick={() => onTestFinger(f.index, 50, { isolate })}
                 >
-                  Half 45°
+                  Half {midDeg}°
                 </button>
                 <button
                   type="button"
@@ -145,7 +146,7 @@ export default function FingerTester({
                   disabled={busy}
                   onClick={() => onTestFinger(f.index, 100, { isolate })}
                 >
-                  Close 0°
+                  Close {f.closedAngle}°
                 </button>
                 <button
                   type="button"

@@ -3,9 +3,11 @@
 import dynamic from "next/dynamic";
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 import { Wifi, WifiOff } from "lucide-react";
+import CameraSignTracker from "@/components/CameraSignTracker";
 import CapabilitiesBento from "@/components/CapabilitiesBento";
 import FingerTester from "@/components/FingerTester";
 import Navbar from "@/components/Navbar";
+import SequenceBuilder from "@/components/SequenceBuilder";
 import SignMeaningBox from "@/components/SignMeaningBox";
 import SpecsFooter from "@/components/SpecsFooter";
 import { useHandConsole } from "@/hooks/useHandConsole";
@@ -191,6 +193,8 @@ export default function HomePage() {
               methodLabel={consoleState.methodLabel}
               activePose={consoleState.activePose}
               gestures={consoleState.status?.gestures ?? []}
+              llmConfigured={Boolean(consoleState.status?.llm_configured)}
+              llmProvider={consoleState.status?.llm_provider ?? null}
               feedback={consoleState.feedback}
               busy={consoleState.busy}
               isExecuting={isExecuting}
@@ -200,7 +204,20 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Section 3: Below-the-Fold Telemetry & Specifications */}
+        {/* Section 3: Right-Hand Sequence Builder, Vision Camera Tracking, Per-Finger Testbench & Bento */}
+        <SequenceBuilder
+          gestures={consoleState.status?.gestures ?? []}
+          currentPose={consoleState.activePose}
+          busy={consoleState.busy}
+          onRunSequence={consoleState.sendSequence}
+        />
+
+        <CameraSignTracker
+          gestures={consoleState.status?.gestures ?? []}
+          online={online}
+          onCameraPose={consoleState.applyCameraPose}
+        />
+
         <FingerTester
           activePose={consoleState.activePose}
           sliderPose={consoleState.sliderPose}

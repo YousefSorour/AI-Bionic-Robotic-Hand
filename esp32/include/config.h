@@ -52,10 +52,15 @@ static_assert(STATUS_LED_PIN < 0 || (STATUS_LED_PIN != I2C_SDA_PIN && STATUS_LED
 
 // PCA9685 (only used when SERVO_DRIVER == SERVO_DRIVER_PCA9685)
 #define PCA9685_I2C_ADDR 0x40      // default with no address jumpers soldered
-// The PCA9685's internal oscillator is nominally 25 MHz but varies per chip;
-// Adafruit's examples use 27 MHz. Pulse-width error is absorbed by calibration.
-#define PCA9685_OSC_HZ   27000000UL
 #define SERVO_PWM_HZ     50        // standard analog hobby servo frame rate
+
+// Calibrated 12-bit PCA9685 pulse tick bounds (50 Hz, 4096 ticks/frame)
+// Matching tested Arduino Uno calibration sketch (SERVOMIN 120 .. SERVOMAX 600).
+#define SERVOMIN 120
+#define SERVOMAX 600
+#define ANGLE_TO_TICKS(deg) ((uint16_t)(SERVOMIN + ((long)(deg) * (SERVOMAX - SERVOMIN) + 90L) / 180L))
+#define TICKS_TO_US(ticks)  ((uint16_t)(((long)(ticks) * 20000L + 2048L) / 4096L))
+#define ANGLE_TO_US(deg)    TICKS_TO_US(ANGLE_TO_TICKS(deg))
 
 // ----------------------------------------------------------------------------
 // Actuators & calibration
@@ -64,41 +69,44 @@ static_assert(STATUS_LED_PIN < 0 || (STATUS_LED_PIN != I2C_SDA_PIN && STATUS_LED
 
 struct ActuatorConfig {
   const char* name;
-  uint8_t  output;     // PCA9685 channel (0-15) or ESP32 GPIO number
-  uint16_t open_us;    // pulse at 0 %   (finger fully extended)  - from calibration
-  uint16_t closed_us;  // pulse at 100 % (finger fully flexed)    - from calibration
-  uint16_t min_us;     // hard limit: never output less than this
-  uint16_t max_us;     // hard limit: never output more than this
+  uint8_t  output;       // PCA9685 channel (0-15) or ESP32 GPIO number
+  uint16_t open_us;      // pulse at 0 %   (finger fully extended)  - from calibration
+  uint16_t closed_us;    // pulse at 100 % (finger fully flexed)    - from calibration
+  uint16_t min_us;       // hard limit: never output less than this
+  uint16_t max_us;       // hard limit: never output more than this
+  uint8_t  open_angle;   // calibrated open angle (0..180) from Arduino Uno calibration
+  uint8_t  closed_angle; // calibrated closed angle (0..180) from Arduino Uno calibration
 };
 
 // Servos: 5 x TowerPro MG995R (metal gear, ~10 kg.cm).
 // Logical actuator index stays [0:thumb, 1:index, 2:middle, 3:ring, 4:little] to match
 // gestures.json & Vercel API, while PCA9685 channel order is wired physically as:
-//   CH0 = Thumb  (الإبهام)
-//   CH1 = Little (الخنصر)
-//   CH2 = Ring   (البنصر)
-//   CH3 = Middle (الوسطى)
-//   CH4 = Index  (السبابة)
-// Servo calibration: default/open (0%) is 90° (~1500 us); closes toward 0° (100% flexion = 600 us).
-// GPIO numbers (if SERVO_DRIVER_GPIO) must be output-capable, non-strapping pins, e.g. 25, 26, 27, 32, 33.
+//   CH0 -> openAngles[0]=180, closedAngles[0]=50 (Thumb  / الإبهام)
+//   CH1 -> openAngles[1]=180, closedAngles[1]=70 (Little / الخنصر)
+//   CH2 -> openAngles[2]=170, closedAngles[2]=30 (Ring   / البنصر)
+//   CH3 -> openAngles[3]=180, closedAngles[3]=55 (Middle / الوسطى)
+//   CH4 -> openAngles[4]=180, closedAngles[4]=40 (Index  / السبابة)
+static const uint8_t CALIBRATED_OPEN_ANGLES_CH[ACTUATOR_COUNT]   = {180, 180, 170, 180, 180};
+static const uint8_t CALIBRATED_CLOSED_ANGLES_CH[ACTUATOR_COUNT] = {50, 70, 30, 55, 40};
+
 static const ActuatorConfig ACTUATORS[ACTUATOR_COUNT] = {
-  // name     out  open_us closed_us min_us max_us
-  {"thumb",   0,   1500,   600,      500,   2000},
-  {"index",   4,   1500,   600,      500,   2000},
-  {"middle",  3,   1500,   600,      500,   2000},
-  {"ring",    2,   1500,   600,      500,   2000},
-  {"little",  1,   1500,   600,      500,   2000},
+  // name     out  open_us          closed_us         min_us max_us open_deg closed_deg
+  {"thumb",   0,   ANGLE_TO_US(180), ANGLE_TO_US(50),  500,   3000,  180,     50},
+  {"index",   4,   ANGLE_TO_US(180), ANGLE_TO_US(40),  500,   3000,  180,     40},
+  {"middle",  3,   ANGLE_TO_US(180), ANGLE_TO_US(55),  500,   3000,  180,     55},
+  {"ring",    2,   ANGLE_TO_US(170), ANGLE_TO_US(30),  500,   3000,  170,     30},
+  {"little",  1,   ANGLE_TO_US(180), ANGLE_TO_US(70),  500,   3000,  180,     70},
 };
 
-// Enabled (1) with 90° open (1500 us) -> 0° closed (600 us). Trim per finger via serial `cal`.
+// Enabled (1) with calibrated Arduino Uno endpoints (SERVOMIN 120 .. SERVOMAX 600).
 #define HAND_CALIBRATED 1
 
 // Rest pose in percent - must equal "rest_pose" in gestures.json.
 static const uint8_t REST_POSE[ACTUATOR_COUNT] = {0, 0, 0, 0, 0};
 
-// Absolute pulse bounds for the serial calibration console (typical hobby-servo range).
+// Absolute pulse bounds for the serial calibration console (covers 120..600 PCA9685 ticks).
 #define CAL_ABS_MIN_US 500
-#define CAL_ABS_MAX_US 2500
+#define CAL_ABS_MAX_US 3000
 
 // ----------------------------------------------------------------------------
 // Motion safety limits - MUST mirror backend/app/config.py

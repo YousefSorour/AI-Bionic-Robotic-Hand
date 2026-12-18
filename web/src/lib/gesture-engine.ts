@@ -109,3 +109,25 @@ export function buildPoseCommand(
     },
   };
 }
+
+export function buildSequenceCommand(
+  frames: Frame[],
+  label: string,
+  requestId: string
+): { command?: DeviceCommand; error?: string } {
+  const err = validateFrames(frames, restList);
+  if (err) return { error: err };
+  const cleanLabel = (label || "CUSTOM_SEQ")
+    .toUpperCase()
+    .replace(/[^A-Z0-9_]/g, "_")
+    .slice(0, 31) || "CUSTOM_SEQ";
+  return {
+    command: {
+      command_id: commandIdFor(requestId, `${cleanLabel}_${frames.length}`),
+      type: "execute_gesture",
+      gesture_id: cleanLabel,
+      frames,
+      return_to_rest: true,
+    },
+  };
+}

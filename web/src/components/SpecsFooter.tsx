@@ -30,7 +30,7 @@ export default function SpecsFooter() {
                 </tr>
                 <tr>
                   <td>Servo Stroke</td>
-                  <td className="mono">90° Open / Default (1500 us) -&gt; 0° Flexed (600 us)</td>
+                  <td className="mono">SERVOMIN 120..SERVOMAX 600 ticks (Open 180°/170° -&gt; Closed 50°/40°/55°/30°/70°)</td>
                 </tr>
                 <tr>
                   <td>PWM Controller</td>
@@ -46,7 +46,7 @@ export default function SpecsFooter() {
                 </tr>
                 <tr>
                   <td>Supported Sign Scope</td>
-                  <td className="mono">10 Handshape Presets · 11 Arabic/English Intent Mappings (ESL Candidate)</td>
+                  <td className="mono">18 Right-Hand Handshapes · 23 Arabic/English Intents · Voice, Sequence &amp; Camera AI</td>
                 </tr>
               </tbody>
             </table>
@@ -107,7 +107,7 @@ export default function SpecsFooter() {
               <ul className="about-list">
                 <li><strong>Controller:</strong> ESP32-D0WD-V3 / ESP32-C3 running 100 Hz FreeRTOS interpolation.</li>
                 <li><strong>PWM Driver:</strong> PCA9685 16-Channel 12-bit I2C servo driver at address <code className="mono">0x40</code> (50 Hz).</li>
-                <li><strong>Actuators:</strong> 5x TowerPro MG995R metal-gear servos (90° open <code className="mono">1500us</code> to 0° closed <code className="mono">600us</code>).</li>
+                <li><strong>Actuators:</strong> 5x TowerPro MG995R metal-gear servos calibrated from Arduino Uno endpoints (<code className="mono">SERVOMIN 120..SERVOMAX 600</code>: open <code className="mono">180°/170°</code>, closed <code className="mono">50°/70°/30°/55°/40°</code> by CH0..CH4).</li>
                 <li><strong>Power Rails:</strong> LM2596 5.0V logic buck for ESP32 + dedicated high-current 5–6V rail for servo bus.</li>
               </ul>
             </div>

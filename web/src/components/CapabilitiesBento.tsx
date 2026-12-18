@@ -70,7 +70,7 @@ export default function CapabilitiesBento({
           <div className="telemetry-list">
             {FINGER_SPECS.map((f) => {
               const pct = Math.round(activePose[f.index] ?? 0);
-              const deg = flexionToDegrees(pct);
+              const deg = flexionToDegrees(pct, f.index);
               return (
                 <div key={f.key} className="telemetry-item">
                   <div className="telemetry-label">
@@ -100,13 +100,13 @@ export default function CapabilitiesBento({
 
           <div className="preset-quick-row">
             <button type="button" className="btn-ghost sm" onClick={() => onSendPose([0, 0, 0, 0, 0])}>
-              0% Open (90°)
+              0% Open (180°/170°)
             </button>
             <button type="button" className="btn-ghost sm" onClick={() => onSendPose([50, 50, 50, 50, 50])}>
-              50% Half (45°)
+              50% Half
             </button>
             <button type="button" className="btn-ghost sm" onClick={() => onSendPose([100, 100, 100, 100, 100])}>
-              100% Fist (0°)
+              100% Fist (30°–70°)
             </button>
           </div>
 

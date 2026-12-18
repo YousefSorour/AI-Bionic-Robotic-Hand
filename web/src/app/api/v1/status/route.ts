@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getConfiguredLLMProvider } from "@/lib/ai-agent";
 import { isPasscodeRequired, requireControlPasscode } from "@/lib/auth";
 import { library } from "@/lib/gesture-engine";
 import { getStatusSnapshot, storageMode } from "@/lib/store";
@@ -17,11 +18,15 @@ export async function GET(req: Request) {
   const lastSeenMs = health ? now - health.updated_at_ms : null;
   const online = lastSeenMs !== null && lastSeenMs <= OFFLINE_THRESHOLD_MS;
 
+  const llmInfo = getConfiguredLLMProvider();
+
   return NextResponse.json({
     online,
     last_seen_ms: lastSeenMs,
     storage: storageMode(),
     passcode_required: isPasscodeRequired(),
+    llm_configured: llmInfo.enabled,
+    llm_provider: llmInfo.provider,
     health,
     queue_length: queue.length,
     command_status: commandStatus,

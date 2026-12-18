@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "target_sign_language": "Egyptian Sign Language (ESL)",
-  "notice": "NO entry in this file has been linguistically validated. Every intent->gesture mapping is a CANDIDATE that must be confirmed by a qualified ESL signer or an authoritative ESL dictionary before it is presented as sign language. Poses are in flexion percent (0 = fully open/extended, 100 = fully closed/flexed); the ESP32 calibration converts percent to servo pulses.",
+  "target_sign_language": "Egyptian Sign Language (ESL) - Right Hand Only",
+  "notice": "Right-hand 5-DoF candidate vocabulary. NO entry in this file has been linguistically validated unless marked verified with an authoritative ESL source. Poses are in flexion percent (0 = fully open/extended, 100 = fully closed/flexed); firmware maps percent to calibrated PCA9685 endpoints.",
 
   "actuators": [
     { "key": "thumb",  "description": "Servo 0 (PCA9685 channel 0) - thumb flexion, MG995R" },
@@ -131,11 +131,107 @@
       "name_ar": "شكل حرف Y",
       "name_en": "Y shape",
       "handshape": "Thumb and little extended, other fingers flexed",
-      "description": "Mechanical demonstration pose; not mapped to a meaning.",
+      "description": "Mechanical demonstration pose; right-hand phone/call posture.",
       "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
       "mechanical_validation": { "status": "untested", "notes": null },
       "keyframes": [
         { "pose": { "thumb": 0, "index": 100, "middle": 100, "ring": 100, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
+      ]
+    },
+    {
+      "gesture_id": "OK_SIGN",
+      "name_ar": "موافق / تسعة",
+      "name_en": "OK / Nine shape",
+      "handshape": "Thumb and index pinched; middle, ring and little extended (F/9 handshape)",
+      "description": "Right-hand static OK / number 9 posture.",
+      "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
+      "mechanical_validation": { "status": "untested", "notes": null },
+      "keyframes": [
+        { "pose": { "thumb": 80, "index": 80, "middle": 0, "ring": 0, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
+      ]
+    },
+    {
+      "gesture_id": "PINCH_SMALL",
+      "name_ar": "شوية / قليل",
+      "name_en": "Pinch / Small",
+      "handshape": "Thumb and index partially flexed in a small pinch, others closed",
+      "description": "Right-hand gesture indicating small amount or little bit.",
+      "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
+      "mechanical_validation": { "status": "untested", "notes": null },
+      "keyframes": [
+        { "pose": { "thumb": 65, "index": 65, "middle": 100, "ring": 100, "little": 100 }, "move_ms": 800, "hold_ms": 2000 }
+      ]
+    },
+    {
+      "gesture_id": "HALF_CLAW",
+      "name_ar": "نصف / مخلب",
+      "name_en": "Half curved",
+      "handshape": "All five right-hand digits curved to 50% flexion",
+      "description": "Mid-stroke open claw right-hand posture.",
+      "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
+      "mechanical_validation": { "status": "untested", "notes": null },
+      "keyframes": [
+        { "pose": { "thumb": 50, "index": 50, "middle": 50, "ring": 50, "little": 50 }, "move_ms": 700, "hold_ms": 2000 }
+      ]
+    },
+    {
+      "gesture_id": "PINKY_ONLY",
+      "name_ar": "وعد / خنصر",
+      "name_en": "Pinky extended",
+      "handshape": "Little finger extended, thumb and remaining fingers flexed",
+      "description": "Right-hand promise / pinky gesture.",
+      "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
+      "mechanical_validation": { "status": "untested", "notes": null },
+      "keyframes": [
+        { "pose": { "thumb": 100, "index": 100, "middle": 100, "ring": 100, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
+      ]
+    },
+    {
+      "gesture_id": "ROCK_HORNS",
+      "name_ar": "تشجيع / قوي",
+      "name_en": "Horns / Strong",
+      "handshape": "Index and little extended, middle and ring closed with thumb folded",
+      "description": "Right-hand bravo / encouragement handshape.",
+      "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
+      "mechanical_validation": { "status": "untested", "notes": null },
+      "keyframes": [
+        { "pose": { "thumb": 85, "index": 0, "middle": 100, "ring": 100, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
+      ]
+    },
+    {
+      "gesture_id": "NUMBER_SIX_RH",
+      "name_ar": "رقم 6 (يد يمنى)",
+      "name_en": "Right-hand 6",
+      "handshape": "Thumb and little curled, three middle fingers extended",
+      "description": "Right-hand single-hand number 6 candidate.",
+      "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
+      "mechanical_validation": { "status": "untested", "notes": null },
+      "keyframes": [
+        { "pose": { "thumb": 85, "index": 0, "middle": 0, "ring": 0, "little": 85 }, "move_ms": 800, "hold_ms": 2000 }
+      ]
+    },
+    {
+      "gesture_id": "NUMBER_SEVEN_RH",
+      "name_ar": "رقم 7 (يد يمنى)",
+      "name_en": "Right-hand 7",
+      "handshape": "Thumb and ring curled, index/middle/little extended",
+      "description": "Right-hand single-hand number 7 candidate.",
+      "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
+      "mechanical_validation": { "status": "untested", "notes": null },
+      "keyframes": [
+        { "pose": { "thumb": 85, "index": 0, "middle": 0, "ring": 85, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
+      ]
+    },
+    {
+      "gesture_id": "NUMBER_EIGHT_RH",
+      "name_ar": "رقم 8 (يد يمنى)",
+      "name_en": "Right-hand 8",
+      "handshape": "Thumb and middle curled, index/ring/little extended",
+      "description": "Right-hand single-hand number 8 candidate.",
+      "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
+      "mechanical_validation": { "status": "untested", "notes": null },
+      "keyframes": [
+        { "pose": { "thumb": 85, "index": 0, "middle": 85, "ring": 0, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
       ]
     }
   ],
@@ -251,6 +347,114 @@
       "gesture_id": null,
       "unsupported_reason_ar": "إشارة (لا) تحتاج حركة الرسغ أو تحريك الإصبع جانبياً، وهذا غير متاح حالياً.",
       "translation_note": "Recognised but deliberately not executed: needs wrist or lateral finger motion."
+    },
+    {
+      "intent_id": "NUMBER_ZERO",
+      "label_ar": "صفر / توقف",
+      "label_en": "Zero / Stop",
+      "description": "Stop, halt, freeze, or number zero.",
+      "phrases": { "ar": ["صفر", "0", "توقف", "قف", "اقف", "ستوب", "كفاية", "بس كده"], "en": ["zero", "stop", "halt", "freeze"] },
+      "gesture_id": "FIST",
+      "translation_note": "Right-hand closed fist for zero / stop candidate."
+    },
+    {
+      "intent_id": "OKAY_CONFIRM",
+      "label_ar": "موافق / أوكي",
+      "label_en": "Agree / Confirmed",
+      "description": "Agreement, confirmation, perfect, or OK sign.",
+      "phrases": { "ar": ["موافق", "اوكي", "أوكي", "مضبوط", "تأكيد", "ماشي الحال"], "en": ["agree", "agreed", "confirm", "confirmed", "perfect"] },
+      "gesture_id": "OK_SIGN",
+      "translation_note": "Right-hand thumb-index pinch OK handshape candidate."
+    },
+    {
+      "intent_id": "CALL_ME",
+      "label_ar": "اتصل بي",
+      "label_en": "Call me",
+      "description": "Call me, phone, talk later on the phone.",
+      "phrases": { "ar": ["اتصل", "اتصل بي", "كلمني", "تليفون", "موبايل", "مكالمة"], "en": ["call", "call me", "phone", "ring me"] },
+      "gesture_id": "Y_SHAPE",
+      "translation_note": "Right-hand Y-shape phone candidate."
+    },
+    {
+      "intent_id": "SMALL_BIT",
+      "label_ar": "شوية / قليل",
+      "label_en": "Small / A little bit",
+      "description": "A small quantity, a little bit, tiny.",
+      "phrases": { "ar": ["شوية", "شويه", "قليل", "صغير", "حبة", "بسيط"], "en": ["small", "little", "tiny", "a bit"] },
+      "gesture_id": "PINCH_SMALL",
+      "translation_note": "Right-hand pinched thumb and index candidate."
+    },
+    {
+      "intent_id": "HALF_MAYBE",
+      "label_ar": "نص / نصف",
+      "label_en": "Half / Medium",
+      "description": "Halfway, medium amount, so-so.",
+      "phrases": { "ar": ["نص", "نصف", "متوسط", "تقريبا"], "en": ["half", "medium", "almost", "maybe"] },
+      "gesture_id": "HALF_CLAW",
+      "translation_note": "Right-hand half-flexed posture candidate."
+    },
+    {
+      "intent_id": "PROMISE",
+      "label_ar": "وعد",
+      "label_en": "Promise",
+      "description": "Make a promise or swear.",
+      "phrases": { "ar": ["وعد", "اوعدك", "أوعدك", "عهد"], "en": ["promise", "swear", "pinky promise"] },
+      "gesture_id": "PINKY_ONLY",
+      "translation_note": "Right-hand extended pinky candidate."
+    },
+    {
+      "intent_id": "BRAVO_STRONG",
+      "label_ar": "عاش / قوي",
+      "label_en": "Bravo / Strong",
+      "description": "Encouragement, strength, hero, bravo, awesome.",
+      "phrases": { "ar": ["عاش", "برافو", "قوي", "بطل", "جامد"], "en": ["bravo", "strong", "awesome", "power"] },
+      "gesture_id": "ROCK_HORNS",
+      "translation_note": "Right-hand horns gesture candidate."
+    },
+    {
+      "intent_id": "ATTENTION_LOOK",
+      "label_ar": "بص / انتبه",
+      "label_en": "Look / Attention",
+      "description": "Draw attention, look over there, you, this or that.",
+      "phrases": { "ar": ["بص", "شوف", "انظر", "انتبه", "هناك", "هنا", "هذا"], "en": ["look", "there", "attention", "point"] },
+      "gesture_id": "L_SHAPE",
+      "translation_note": "Right-hand L-shape pointing candidate."
+    },
+    {
+      "intent_id": "NUMBER_SIX",
+      "label_ar": "رقم ستة",
+      "label_en": "Number six",
+      "description": "The number 6 (right hand only).",
+      "phrases": { "ar": ["سته", "ستة", "6"], "en": ["six"] },
+      "gesture_id": "NUMBER_SIX_RH",
+      "translation_note": "Single right-hand 6 posture candidate."
+    },
+    {
+      "intent_id": "NUMBER_SEVEN",
+      "label_ar": "رقم سبعة",
+      "label_en": "Number seven",
+      "description": "The number 7 (right hand only).",
+      "phrases": { "ar": ["سبعه", "سبعة", "7"], "en": ["seven"] },
+      "gesture_id": "NUMBER_SEVEN_RH",
+      "translation_note": "Single right-hand 7 posture candidate."
+    },
+    {
+      "intent_id": "NUMBER_EIGHT",
+      "label_ar": "رقم ثمانية",
+      "label_en": "Number eight",
+      "description": "The number 8 (right hand only).",
+      "phrases": { "ar": ["تمانيه", "تمانية", "تمنية", "ثمانيه", "ثمانية", "8"], "en": ["eight"] },
+      "gesture_id": "NUMBER_EIGHT_RH",
+      "translation_note": "Single right-hand 8 posture candidate."
+    },
+    {
+      "intent_id": "NUMBER_NINE",
+      "label_ar": "رقم تسعة",
+      "label_en": "Number nine",
+      "description": "The number 9 (right hand only).",
+      "phrases": { "ar": ["تسعه", "تسعة", "9"], "en": ["nine"] },
+      "gesture_id": "OK_SIGN",
+      "translation_note": "Single right-hand 9 posture candidate."
     }
   ]
 }

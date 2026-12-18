@@ -61,7 +61,6 @@ class Pca9685Output : public ServoOutput {
       return false;
     }
     pwm_.begin();
-    pwm_.setOscillatorFrequency(PCA9685_OSC_HZ);
     pwm_.setPWMFreq(SERVO_PWM_HZ);
     delay(10);
     initialized_ = true;
@@ -71,7 +70,10 @@ class Pca9685Output : public ServoOutput {
  protected:
   void writeMicroseconds(uint8_t actuator, uint16_t us) override {
     if (!initialized_) return;
-    pwm_.writeMicroseconds(ACTUATORS[actuator].output, us);
+    // Match the calibrated Arduino Uno driver directly: convert microseconds to
+    // 12-bit PCA9685 ticks (SERVOMIN 120 .. SERVOMAX 600 at 50 Hz) via setPWM().
+    uint16_t ticks = (uint16_t)(((long)us * 4096L + 10000L) / 20000L);
+    pwm_.setPWM(ACTUATORS[actuator].output, 0, ticks);
   }
   void relax(uint8_t actuator) override {
     if (!initialized_) return;
