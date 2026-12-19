@@ -63,7 +63,7 @@ html[data-theme="dark"] {
 
 html {
   scroll-behavior: smooth;
-  zoom: 0.67;
+  zoom: 1.5;
 }
 
 body {
