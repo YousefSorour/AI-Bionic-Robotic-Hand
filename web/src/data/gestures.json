@@ -142,32 +142,32 @@
       "gesture_id": "OK_SIGN",
       "name_ar": "موافق / تسعة",
       "name_en": "OK / Nine shape",
-      "handshape": "Thumb and index pinched; middle, ring and little extended (F/9 handshape)",
-      "description": "Right-hand static OK / number 9 posture.",
+      "handshape": "Thumb and index half-flexed (50%); middle, ring and little open (0%)",
+      "description": "Right-hand static OK / number 9 posture quantized to discrete states (0/50/100).",
       "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
       "mechanical_validation": { "status": "untested", "notes": null },
       "keyframes": [
-        { "pose": { "thumb": 80, "index": 80, "middle": 0, "ring": 0, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
+        { "pose": { "thumb": 50, "index": 50, "middle": 0, "ring": 0, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
       ]
     },
     {
       "gesture_id": "PINCH_SMALL",
       "name_ar": "شوية / قليل",
       "name_en": "Pinch / Small",
-      "handshape": "Thumb and index partially flexed in a small pinch, others closed",
-      "description": "Right-hand gesture indicating small amount or little bit.",
+      "handshape": "Thumb and index half-flexed (50%); middle, ring and little closed (100%)",
+      "description": "Right-hand gesture indicating small amount using 0/50/100 discrete levels.",
       "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
       "mechanical_validation": { "status": "untested", "notes": null },
       "keyframes": [
-        { "pose": { "thumb": 65, "index": 65, "middle": 100, "ring": 100, "little": 100 }, "move_ms": 800, "hold_ms": 2000 }
+        { "pose": { "thumb": 50, "index": 50, "middle": 100, "ring": 100, "little": 100 }, "move_ms": 800, "hold_ms": 2000 }
       ]
     },
     {
       "gesture_id": "HALF_CLAW",
       "name_ar": "نصف / مخلب",
       "name_en": "Half curved",
-      "handshape": "All five right-hand digits curved to 50% flexion",
-      "description": "Mid-stroke open claw right-hand posture.",
+      "handshape": "All five right-hand digits curved to 50% half-open flexion",
+      "description": "Mid-stroke half-open right-hand posture.",
       "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
       "mechanical_validation": { "status": "untested", "notes": null },
       "keyframes": [
@@ -178,7 +178,7 @@
       "gesture_id": "PINKY_ONLY",
       "name_ar": "وعد / خنصر",
       "name_en": "Pinky extended",
-      "handshape": "Little finger extended, thumb and remaining fingers flexed",
+      "handshape": "Little finger fully open (0%), thumb and remaining fingers closed (100%)",
       "description": "Right-hand promise / pinky gesture.",
       "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
       "mechanical_validation": { "status": "untested", "notes": null },
@@ -190,48 +190,48 @@
       "gesture_id": "ROCK_HORNS",
       "name_ar": "تشجيع / قوي",
       "name_en": "Horns / Strong",
-      "handshape": "Index and little extended, middle and ring closed with thumb folded",
+      "handshape": "Index and little open (0%), thumb/middle/ring closed (100%)",
       "description": "Right-hand bravo / encouragement handshape.",
       "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
       "mechanical_validation": { "status": "untested", "notes": null },
       "keyframes": [
-        { "pose": { "thumb": 85, "index": 0, "middle": 100, "ring": 100, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
+        { "pose": { "thumb": 100, "index": 0, "middle": 100, "ring": 100, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
       ]
     },
     {
       "gesture_id": "NUMBER_SIX_RH",
       "name_ar": "رقم 6 (يد يمنى)",
       "name_en": "Right-hand 6",
-      "handshape": "Thumb and little curled, three middle fingers extended",
+      "handshape": "Thumb and little closed (100%), three middle fingers open (0%)",
       "description": "Right-hand single-hand number 6 candidate.",
       "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
       "mechanical_validation": { "status": "untested", "notes": null },
       "keyframes": [
-        { "pose": { "thumb": 85, "index": 0, "middle": 0, "ring": 0, "little": 85 }, "move_ms": 800, "hold_ms": 2000 }
+        { "pose": { "thumb": 100, "index": 0, "middle": 0, "ring": 0, "little": 100 }, "move_ms": 800, "hold_ms": 2000 }
       ]
     },
     {
       "gesture_id": "NUMBER_SEVEN_RH",
       "name_ar": "رقم 7 (يد يمنى)",
       "name_en": "Right-hand 7",
-      "handshape": "Thumb and ring curled, index/middle/little extended",
+      "handshape": "Thumb and ring closed (100%), index/middle/little open (0%)",
       "description": "Right-hand single-hand number 7 candidate.",
       "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
       "mechanical_validation": { "status": "untested", "notes": null },
       "keyframes": [
-        { "pose": { "thumb": 85, "index": 0, "middle": 0, "ring": 85, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
+        { "pose": { "thumb": 100, "index": 0, "middle": 0, "ring": 100, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
       ]
     },
     {
       "gesture_id": "NUMBER_EIGHT_RH",
       "name_ar": "رقم 8 (يد يمنى)",
       "name_en": "Right-hand 8",
-      "handshape": "Thumb and middle curled, index/ring/little extended",
+      "handshape": "Thumb and middle closed (100%), index/ring/little open (0%)",
       "description": "Right-hand single-hand number 8 candidate.",
       "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
       "mechanical_validation": { "status": "untested", "notes": null },
       "keyframes": [
-        { "pose": { "thumb": 85, "index": 0, "middle": 85, "ring": 0, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
+        { "pose": { "thumb": 100, "index": 0, "middle": 100, "ring": 0, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
       ]
     }
   ],

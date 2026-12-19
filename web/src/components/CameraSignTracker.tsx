@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Camera, CameraOff, FlipHorizontal2, Radio, Sparkles } from "lucide-react";
+import { Camera, CameraOff, FlipHorizontal2, Radio, Sliders, Sparkles } from "lucide-react";
 import { FINGER_SPECS } from "@/lib/fingers";
 import type { GestureItem } from "@/hooks/useHandConsole";
 
@@ -25,6 +25,10 @@ interface CameraSignTrackerProps {
   onCameraPose: (pose: number[], detected: DetectedMatch | null, syncToHardware: boolean) => void;
 }
 
+const MEDIAPIPE_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm";
+const MEDIAPIPE_MODEL_URL =
+  "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
+
 const HAND_CONNECTIONS: [number, number][] = [
   [0, 1], [1, 2], [2, 3], [3, 4],
   [0, 5], [5, 6], [6, 7], [7, 8],
@@ -34,44 +38,46 @@ const HAND_CONNECTIONS: [number, number][] = [
   [0, 17],
 ];
 
-function dist3(a: Landmark, b: Landmark): number {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
-  const dz = (a.z ?? 0) - (b.z ?? 0);
-  return Math.hypot(dx, dy, dz);
+function dist2(a: Landmark, b: Landmark): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function jointBendDeg(a: Landmark, b: Landmark, c: Landmark): number {
+function angle2Deg(a: Landmark, b: Landmark, c: Landmark): number {
   const v1x = a.x - b.x;
   const v1y = a.y - b.y;
-  const v1z = (a.z ?? 0) - (b.z ?? 0);
   const v2x = c.x - b.x;
   const v2y = c.y - b.y;
-  const v2z = (c.z ?? 0) - (b.z ?? 0);
-  const m1 = Math.hypot(v1x, v1y, v1z);
-  const m2 = Math.hypot(v2x, v2y, v2z);
-  if (m1 < 1e-6 || m2 < 1e-6) return 0;
-  const cos = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y + v1z * v2z) / (m1 * m2)));
-  const internalDeg = (Math.acos(cos) * 180) / Math.PI;
-  return Math.max(0, 180 - internalDeg);
+  const m1 = Math.hypot(v1x, v1y);
+  const m2 = Math.hypot(v2x, v2y);
+  if (m1 < 1e-6 || m2 < 1e-6) return 180;
+  const cos = Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / (m1 * m2)));
+  return (Math.acos(cos) * 180) / Math.PI;
 }
 
 function clampPct(v: number): number {
   return Math.max(0, Math.min(100, Math.round(v)));
 }
 
+/** Quantize continuous tracking flexion to strict hardware-executable discrete states. */
+function quantizeFlexion(pct: number, mode: "3state" | "binary"): number {
+  if (mode === "binary") return pct >= 48 ? 100 : 0;
+  if (pct < 28) return 0;
+  if (pct < 68) return 50;
+  return 100;
+}
+
 function computeRightHandFlexion(lm: Landmark[]): number[] {
   const wrist = lm[0];
-  const palmWidth = Math.max(0.03, dist3(lm[5], lm[17]));
+  const palmWidth = Math.max(0.03, dist2(lm[5], lm[17]));
 
-  // Thumb: distance to pinky MCP normalized by palm width + IP bend
-  const thumbAcrossRatio = dist3(lm[4], lm[17]) / palmWidth;
-  const thumbRatioFlex = ((1.28 - thumbAcrossRatio) / (1.28 - 0.56)) * 100;
-  const thumbBend = jointBendDeg(lm[2], lm[3], lm[4]);
-  const thumbAngleFlex = (thumbBend / 70) * 100;
-  const thumb = clampPct(thumbRatioFlex * 0.68 + thumbAngleFlex * 0.32);
+  // Thumb: combine thumb-tip distance across palm to pinky MCP & index MCP + IP angle
+  const acrossRatio = dist2(lm[4], lm[17]) / palmWidth;
+  const ipAngle = angle2Deg(lm[2], lm[3], lm[4]); // ~170 when straight, <135 when bent
+  const thumbDistScore = ((1.22 - acrossRatio) / (1.22 - 0.58)) * 100;
+  const thumbAngleScore = ((170 - ipAngle) / (170 - 115)) * 100;
+  const thumb = clampPct(thumbDistScore * 0.72 + thumbAngleScore * 0.28);
 
-  // Fingers: blend PIP+DIP bend + wrist-to-tip ratio normalized by wrist-to-MCP
+  // Fingers: 2D joint angles (PIP + DIP) + tip-to-wrist vs MCP-to-wrist extension ratio
   const chains: [number, number, number, number][] = [
     [5, 6, 7, 8],
     [9, 10, 11, 12],
@@ -80,12 +86,16 @@ function computeRightHandFlexion(lm: Landmark[]): number[] {
   ];
 
   const fingerFlex = chains.map(([mcp, pip, dip, tip]) => {
-    const baseLen = Math.max(0.03, dist3(wrist, lm[mcp]));
-    const tipRatio = dist3(wrist, lm[tip]) / baseLen;
-    const distScore = ((1.92 - tipRatio) / (1.92 - 0.96)) * 100;
-    const bendTotal = jointBendDeg(lm[mcp], lm[pip], lm[dip]) + jointBendDeg(lm[pip], lm[dip], lm[tip]);
-    const angleScore = (bendTotal / 155) * 100;
-    return clampPct(angleScore * 0.62 + distScore * 0.38);
+    const baseLen = Math.max(0.03, dist2(wrist, lm[mcp]));
+    const tipRatio = dist2(wrist, lm[tip]) / baseLen; // ~1.9-2.1 extended, ~0.8-1.15 closed
+    const ratioFlex = ((1.85 - tipRatio) / (1.85 - 1.0)) * 100;
+
+    const pipDeg = angle2Deg(lm[mcp], lm[pip], lm[dip]);
+    const dipDeg = angle2Deg(lm[pip], lm[dip], lm[tip]);
+    const avgBend = ((175 - pipDeg) + (175 - dipDeg)) * 0.5;
+    const angleFlex = (avgBend / 95) * 100;
+
+    return clampPct(ratioFlex * 0.55 + angleFlex * 0.45);
   });
 
   return [thumb, ...fingerFlex];
@@ -98,7 +108,7 @@ function classifyPose(pose: number[], gestures: GestureItem[]): DetectedMatch | 
     if (!tp) continue;
     const target = [tp.thumb ?? 0, tp.index ?? 0, tp.middle ?? 0, tp.ring ?? 0, tp.little ?? 0];
     const rmse = Math.sqrt(target.reduce((sum, val, i) => sum + (val - pose[i]) ** 2, 0) / 5);
-    const conf = Math.max(0, Math.min(1, 1 - rmse / 62));
+    const conf = Math.max(0, Math.min(1, 1 - rmse / 55));
     if (conf >= 0.72 && (!best || conf > best.confidence)) {
       best = {
         gestureId: g.gesture_id,
@@ -116,7 +126,9 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
   const [active, setActive] = useState(false);
   const [loading, setLoading] = useState(false);
   const [mirrored, setMirrored] = useState(true);
+  const [quantizeMode, setQuantizeMode] = useState<"3state" | "binary">("3state");
   const [syncHardware, setSyncHardware] = useState(false);
+  const [delegateUsed, setDelegateUsed] = useState<string>("");
   const [error, setError] = useState("");
   const [livePose, setLivePose] = useState<number[]>([0, 0, 0, 0, 0]);
   const [recognized, setRecognized] = useState<DetectedMatch | null>(null);
@@ -125,17 +137,22 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const landmarkerRef = useRef<{ detectForVideo: (v: HTMLVideoElement, ts: number) => { landmarks?: Landmark[][]; handednesses?: { categoryName?: string }[][] }; close?: () => void } | null>(null);
+  const landmarkerRef = useRef<{
+    detectForVideo: (v: HTMLVideoElement, ts: number) => { landmarks?: Landmark[][]; handednesses?: { categoryName?: string }[][] };
+    close?: () => void;
+  } | null>(null);
   const rafRef = useRef<number | null>(null);
   const smoothRef = useRef<number[]>([0, 0, 0, 0, 0]);
   const gesturesRef = useRef(gestures);
   const syncRef = useRef(syncHardware);
   const mirrorRef = useRef(mirrored);
+  const qModeRef = useRef(quantizeMode);
   const callbackRef = useRef(onCameraPose);
 
   gesturesRef.current = gestures;
   syncRef.current = syncHardware;
   mirrorRef.current = mirrored;
+  qModeRef.current = quantizeMode;
   callbackRef.current = onCameraPose;
 
   const stopCamera = useCallback(() => {
@@ -163,7 +180,6 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
       try {
         landmarkerRef.current?.close?.();
       } catch {
-        // Ignore landmarker close errors
       }
     };
   }, [stopCamera]);
@@ -171,7 +187,7 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
   const startCamera = async () => {
     setError("");
     if (!navigator.mediaDevices?.getUserMedia) {
-      setError("Camera access requires a modern HTTPS browser with getUserMedia support.");
+      setError("Camera access requires HTTPS and a modern browser with getUserMedia support.");
       return;
     }
     setLoading(true);
@@ -184,21 +200,28 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
 
       if (!landmarkerRef.current) {
         const vision = await import("@mediapipe/tasks-vision");
-        const fileset = await vision.FilesetResolver.forVisionTasks(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.22-rc.20250304/wasm"
-        );
-        landmarkerRef.current = await vision.HandLandmarker.createFromOptions(fileset, {
-          baseOptions: {
-            modelAssetPath:
-              "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
-            delegate: "GPU",
-          },
-          runningMode: "VIDEO",
-          numHands: 2,
-          minHandDetectionConfidence: 0.55,
-          minHandPresenceConfidence: 0.55,
-          minTrackingConfidence: 0.55,
-        });
+        const fileset = await vision.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_URL);
+        try {
+          landmarkerRef.current = await vision.HandLandmarker.createFromOptions(fileset, {
+            baseOptions: { modelAssetPath: MEDIAPIPE_MODEL_URL, delegate: "GPU" },
+            runningMode: "VIDEO",
+            numHands: 2,
+            minHandDetectionConfidence: 0.4,
+            minHandPresenceConfidence: 0.4,
+            minTrackingConfidence: 0.4,
+          });
+          setDelegateUsed("GPU");
+        } catch {
+          landmarkerRef.current = await vision.HandLandmarker.createFromOptions(fileset, {
+            baseOptions: { modelAssetPath: MEDIAPIPE_MODEL_URL, delegate: "CPU" },
+            runningMode: "VIDEO",
+            numHands: 2,
+            minHandDetectionConfidence: 0.4,
+            minHandPresenceConfidence: 0.4,
+            minTrackingConfidence: 0.4,
+          });
+          setDelegateUsed("CPU");
+        }
       }
 
       const video = videoRef.current;
@@ -212,6 +235,7 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
       setLoading(false);
 
       let lastVideoTime = -1;
+      let lastTs = 0;
       const tick = () => {
         const vid = videoRef.current;
         const cvs = canvasRef.current;
@@ -225,7 +249,9 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
             cvs.height = vid.videoHeight || 480;
           }
 
-          const result = lmEngine.detectForVideo(vid, performance.now());
+          const nowTs = Math.max(lastTs + 1, Math.round(performance.now()));
+          lastTs = nowTs;
+          const result = lmEngine.detectForVideo(vid, nowTs);
           const ctx = cvs.getContext("2d");
           if (ctx) {
             ctx.clearRect(0, 0, cvs.width, cvs.height);
@@ -233,7 +259,6 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
 
           const hands = result.landmarks ?? [];
           if (hands.length > 0) {
-            // Prefer tracked right hand (note front webcam mirrors handedness visually)
             let chosenIdx = 0;
             const hd = result.handednesses ?? [];
             const rightIdx = hd.findIndex((h) => h?.[0]?.categoryName === "Right");
@@ -245,7 +270,7 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
 
             if (ctx) {
               ctx.strokeStyle = "#00F0FF";
-              ctx.lineWidth = 2;
+              ctx.lineWidth = 2.5;
               for (const [a, b] of HAND_CONNECTIONS) {
                 const pa = lm[a];
                 const pb = lm[b];
@@ -264,7 +289,7 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
                 const px = (mirrorRef.current ? 1 - p.x : p.x) * cvs.width;
                 const py = p.y * cvs.height;
                 ctx.beginPath();
-                ctx.arc(px, py, 3.2, 0, Math.PI * 2);
+                ctx.arc(px, py, 4, 0, Math.PI * 2);
                 ctx.fill();
               }
             }
@@ -272,16 +297,16 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
             const raw = computeRightHandFlexion(lm);
             const smoothed = raw.map((v, i) => {
               const prev = smoothRef.current[i] ?? v;
-              const next = Math.round(prev * 0.62 + v * 0.38);
+              const next = prev * 0.55 + v * 0.45;
               smoothRef.current[i] = next;
-              return next;
+              return quantizeFlexion(next, qModeRef.current);
             });
             setLivePose(smoothed);
             const match = classifyPose(smoothed, gesturesRef.current);
             setRecognized(match);
             callbackRef.current(smoothed, match, syncRef.current);
           } else {
-            setHandedLabel("SHOW RIGHT HAND");
+            setHandedLabel("SHOW HAND IN FRAME");
           }
         }
         rafRef.current = requestAnimationFrame(tick);
@@ -289,7 +314,7 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
       rafRef.current = requestAnimationFrame(tick);
     } catch (err) {
       stopCamera();
-      setError(err instanceof Error ? err.message : "Failed to initialize webcam or hand tracker.");
+      setError(err instanceof Error ? err.message : "Failed to initialize webcam or MediaPipe HandLandmarker.");
     }
   };
 
@@ -303,12 +328,21 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
           </span>
           <h2>Live Camera Mirroring &amp; Sign Classifier</h2>
           <p className="sub">
-            Track your right hand in real time via on-device MediaPipe landmarks, classify static right-hand ESL
-            handshapes, mirror onto the 3D hand, and optionally stream to physical servos.
+            MediaPipe v1.5.0 hand landmark tracking snapped to discrete servo states (0% open · 50% half · 100% closed),
+            classifying right-hand signs and mirroring to 3D / ESP32.
           </p>
         </div>
 
         <div className="finger-test-toolbar">
+          <button
+            type="button"
+            className="btn-chip active"
+            onClick={() => setQuantizeMode((m) => (m === "3state" ? "binary" : "3state"))}
+            title="Switch between 3 discrete states (0/50/100%) and 2 binary states (0/100%)"
+          >
+            <Sliders size={12} strokeWidth={1.5} />
+            <span className="mono">{quantizeMode === "3state" ? "LEVELS: 0 / 50 / 100%" : "LEVELS: 0 / 100%"}</span>
+          </button>
           <button type="button" className={`btn-chip ${mirrored ? "active" : ""}`} onClick={() => setMirrored((m) => !m)}>
             <FlipHorizontal2 size={12} strokeWidth={1.5} />
             <span className="mono">MIRROR CAM: {mirrored ? "ON" : "OFF"}</span>
@@ -331,7 +365,7 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
           ) : (
             <button type="button" className="btn-primary sm" onClick={startCamera} disabled={loading}>
               <Camera size={13} strokeWidth={1.5} />
-              <span>{loading ? "Loading Vision..." : "Start Camera Tracking"}</span>
+              <span>{loading ? "Loading WASM..." : "Start Camera Tracking"}</span>
             </button>
           )}
         </div>
@@ -346,7 +380,9 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
             className={mirrored ? "cam-video mirrored" : "cam-video"}
           />
           <canvas ref={canvasRef} className="cam-overlay" />
-          <div className="hud-corner hud-top-left mono">{handedLabel}</div>
+          <div className="hud-corner hud-top-left mono">
+            {handedLabel}{delegateUsed && active ? ` · ${delegateUsed}` : ""}
+          </div>
           {recognized && active && (
             <div className="hud-corner hud-top-right mono">
               {recognized.gestureId} · {Math.round(recognized.confidence * 100)}%
@@ -354,7 +390,7 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
           )}
           {!active && !loading && (
             <div className="cam-empty mono">
-              <span>CAMERA STANDBY · CLICK START CAMERA TRACKING TO ENABLE ON-DEVICE HAND LANDMARKS</span>
+              <span>CAMERA STANDBY · CLICK START CAMERA TRACKING TO ENABLE MEDIAPIPE 21-PT LANDMARKS</span>
             </div>
           )}
         </div>
@@ -376,7 +412,7 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
             <div className="mono muted-text" style={{ fontSize: 11 }}>
               {recognized
                 ? `${recognized.gestureId} · ${Math.round(recognized.confidence * 100)}% MATCH`
-                : "Matches against right-hand gesture vocabulary poses"}
+                : "Matches quantized states (0% open · 50% half · 100% fist)"}
             </div>
           </div>
 
