@@ -1387,6 +1387,39 @@ input:focus {
   gap: 8px;
 }
 
+.vocab-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.vocab-mode-tabs {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.btn-chip.sm {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.seq-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.seq-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .seq-row {
   display: flex;
   flex-wrap: wrap;

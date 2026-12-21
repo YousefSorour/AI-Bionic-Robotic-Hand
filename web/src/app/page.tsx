@@ -7,7 +7,6 @@ import CameraSignTracker from "@/components/CameraSignTracker";
 import CapabilitiesBento from "@/components/CapabilitiesBento";
 import FingerTester from "@/components/FingerTester";
 import Navbar from "@/components/Navbar";
-import SequenceBuilder from "@/components/SequenceBuilder";
 import SignMeaningBox from "@/components/SignMeaningBox";
 import SpecsFooter from "@/components/SpecsFooter";
 import { useHandConsole } from "@/hooks/useHandConsole";
@@ -200,18 +199,12 @@ export default function HomePage() {
               isExecuting={isExecuting}
               onSendMessage={consoleState.sendMessage}
               onRunGesture={consoleState.runGesture}
+              onRunSequence={consoleState.sendSequence}
             />
           </div>
         </section>
 
-        {/* Section 3: Right-Hand Sequence Builder, Vision Camera Tracking, Per-Finger Testbench & Bento */}
-        <SequenceBuilder
-          gestures={consoleState.status?.gestures ?? []}
-          currentPose={consoleState.activePose}
-          busy={consoleState.busy}
-          onRunSequence={consoleState.sendSequence}
-        />
-
+        {/* Section 3: Vision Camera Tracking, Per-Finger Testbench & Telemetry Bento */}
         <CameraSignTracker
           gestures={consoleState.status?.gestures ?? []}
           online={online}
