@@ -195,7 +195,7 @@ export default function SpecsFooter() {
           </div>
 
           <div className="about-block">
-            <h4 className="mono">TEAM MEMBERS (10 ENGINEERS)</h4>
+            <h4 className="mono">TEAM MEMBERS</h4>
             <div className="team-grid">
               {TEAM_MEMBERS.map((m) => (
                 <div key={m.idx} className="team-member">
