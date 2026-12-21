@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowDown, ArrowUp, Layers, Mic, MicOff, Play, Plus, Save, Send, Trash2, Zap } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, Languages, Layers, Mic, MicOff, Play, Plus, Save, Send, Trash2, Zap } from "lucide-react";
 import type { GestureItem, SequenceStepInput } from "@/hooks/useHandConsole";
+import type { TranslationAnalysis } from "@/lib/types";
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -45,7 +46,10 @@ interface SignMeaningBoxProps {
   feedback: string;
   busy: boolean;
   isExecuting?: boolean;
+  translation?: TranslationAnalysis | null;
+  translating?: boolean;
   onSendMessage: (text: string) => void;
+  onTranslateSentence?: (text: string) => void;
   onRunGesture: (gestureId: string) => void;
   onRunSequence: (steps: SequenceStepInput[], name: string) => void;
 }
@@ -82,7 +86,10 @@ export default function SignMeaningBox({
   feedback,
   busy,
   isExecuting = false,
+  translation = null,
+  translating = false,
   onSendMessage,
+  onTranslateSentence,
   onRunGesture,
   onRunSequence,
 }: SignMeaningBoxProps) {
@@ -92,12 +99,45 @@ export default function SignMeaningBox({
   const [voiceHint, setVoiceHint] = useState("");
   const recRef = useRef<SpeechRecognitionInstance | null>(null);
 
-  // Unified vocabulary mode: Instant single actuation vs Multi-sign Sequence Builder
-  const [vocabMode, setVocabMode] = useState<"instant" | "sequence">("instant");
+  // Unified vocabulary mode: Instant single actuation vs Literal Translate vs Sequence Builder
+  const [vocabMode, setVocabMode] = useState<"instant" | "translate" | "sequence">("instant");
+  const [segOverrides, setSegOverrides] = useState<Record<number, string>>({});
   const [seqName, setSeqName] = useState("My Right-Hand Phrase");
   const [steps, setSteps] = useState<SequenceStepInput[]>([]);
   const [saved, setSaved] = useState<SavedSequence[]>([]);
   const [defaultHoldMs, setDefaultHoldMs] = useState(1100);
+
+  const gesturesById = useMemo(() => new Map(gestures.map((g) => [g.gesture_id, g])), [gestures]);
+
+  const submitCurrentInput = (phrase: string) => {
+    const cleaned = phrase.trim();
+    if (!cleaned) return;
+    if (vocabMode === "translate" && onTranslateSentence) {
+      setSegOverrides({});
+      onTranslateSentence(cleaned);
+    } else {
+      onSendMessage(cleaned);
+    }
+  };
+
+  const translatedSteps = useMemo<SequenceStepInput[]>(() => {
+    if (!translation) return [];
+    const out: SequenceStepInput[] = [];
+    translation.segments.forEach((seg, idx) => {
+      const chosenId = segOverrides[idx] || seg.gesture_id || seg.alternative_gesture_id;
+      if (!chosenId) return;
+      const g = gesturesById.get(chosenId);
+      if (!g) return;
+      out.push({
+        gestureId: g.gesture_id,
+        label: `${seg.source_text} → ${g.name_ar} (${g.name_en})`,
+        pose: poseRecordToArray(g.target_pose),
+        move_ms: 700,
+        hold_ms: defaultHoldMs,
+      });
+    });
+    return out.slice(0, 12);
+  }, [defaultHoldMs, gesturesById, segOverrides, translation]);
 
   useEffect(() => {
     try {
@@ -159,7 +199,7 @@ export default function SignMeaningBox({
       if (isFinal && cleaned) {
         setListening(false);
         setVoiceHint("");
-        onSendMessage(cleaned);
+        submitCurrentInput(cleaned);
       }
     };
     rec.onerror = (ev) => {
@@ -182,7 +222,7 @@ export default function SignMeaningBox({
   };
 
   const handleVocabChipClick = (g: GestureItem) => {
-    if (vocabMode === "instant") {
+    if (vocabMode !== "sequence") {
       onRunGesture(g.gesture_id);
       return;
     }
@@ -292,7 +332,7 @@ export default function SignMeaningBox({
           className="sign-input-row"
           onSubmit={(e) => {
             e.preventDefault();
-            onSendMessage(text);
+            submitCurrentInput(text);
           }}
         >
           <input
@@ -300,7 +340,11 @@ export default function SignMeaningBox({
             dir="auto"
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="Speak or type Arabic/English (e.g. السلام عليكم، موافق، اتصل بي)..."
+            placeholder={
+              vocabMode === "translate"
+                ? "Type any sentence to translate word-by-word (e.g. السلام عليكم أنا موافق أو عايز مساعدة)..."
+                : "Speak or type Arabic/English (e.g. السلام عليكم، موافق، اتصل بي)..."
+            }
           />
           <button
             type="button"
@@ -314,15 +358,15 @@ export default function SignMeaningBox({
             type="button"
             className={`btn-ghost ${listening ? "btn-mic-live" : ""}`}
             onClick={toggleVoice}
-            disabled={busy}
+            disabled={busy || translating}
             title="Voice-to-Sign Microphone"
           >
             {listening ? <MicOff size={14} strokeWidth={1.5} /> : <Mic size={14} strokeWidth={1.5} />}
             <span>{listening ? "Stop" : "Speak"}</span>
           </button>
-          <button type="submit" className="btn-primary" disabled={busy}>
-            <Send size={14} strokeWidth={1.5} />
-            <span>Actuate</span>
+          <button type="submit" className="btn-primary" disabled={busy || translating}>
+            {vocabMode === "translate" ? <Languages size={14} strokeWidth={1.5} /> : <Send size={14} strokeWidth={1.5} />}
+            <span>{vocabMode === "translate" ? (translating ? "Translating..." : "Translate") : "Actuate"}</span>
           </button>
         </form>
 
@@ -338,10 +382,10 @@ export default function SignMeaningBox({
               key={phrase}
               type="button"
               className="btn-chip"
-              disabled={busy}
+              disabled={busy || translating}
               onClick={() => {
                 setText(phrase);
-                onSendMessage(phrase);
+                submitCurrentInput(phrase);
               }}
             >
               {phrase}
@@ -354,7 +398,11 @@ export default function SignMeaningBox({
             <div className="vocab-mode-bar">
               <span className="presets-label mono">
                 RIGHT-HAND VOCABULARY ({gestures.length}) ·{" "}
-                {vocabMode === "instant" ? "CLICK TO ACTUATE" : "CLICK TO APPEND TO SEQUENCE"}
+                {vocabMode === "instant"
+                  ? "CLICK TO ACTUATE"
+                  : vocabMode === "translate"
+                    ? "LITERAL TRANSLATE & GAP ANALYZER"
+                    : "CLICK TO APPEND TO SEQUENCE"}
               </span>
               <div className="vocab-mode-tabs">
                 <button
@@ -364,6 +412,14 @@ export default function SignMeaningBox({
                 >
                   <Zap size={11} strokeWidth={1.5} />
                   <span className="mono">Instant</span>
+                </button>
+                <button
+                  type="button"
+                  className={`btn-chip sm ${vocabMode === "translate" ? "active" : ""}`}
+                  onClick={() => setVocabMode("translate")}
+                >
+                  <Languages size={11} strokeWidth={1.5} />
+                  <span className="mono">Translate</span>
                 </button>
                 <button
                   type="button"
@@ -382,12 +438,12 @@ export default function SignMeaningBox({
                   key={g.gesture_id}
                   type="button"
                   disabled={busy || (vocabMode === "sequence" && steps.length >= 12)}
-                  className={`btn-chip ${vocabMode === "instant" && activeGestureId === g.gesture_id ? "active" : ""}`}
+                  className={`btn-chip ${vocabMode !== "sequence" && activeGestureId === g.gesture_id ? "active" : ""}`}
                   onClick={() => handleVocabChipClick(g)}
                   title={
-                    vocabMode === "instant"
-                      ? `Actuate ${g.name_en} (${g.handshape})`
-                      : `Append ${g.name_en} to sequence`
+                    vocabMode === "sequence"
+                      ? `Append ${g.name_en} to sequence`
+                      : `Actuate ${g.name_en} (${g.handshape})`
                   }
                 >
                   {vocabMode === "sequence" && <Plus size={11} strokeWidth={1.5} />}
@@ -396,6 +452,190 @@ export default function SignMeaningBox({
                 </button>
               ))}
             </div>
+          </div>
+        )}
+
+        {vocabMode === "translate" && (
+          <div className="translate-panel">
+            <div className="trigger-row">
+              {[
+                "السلام عليكم أنا موافق اتصل بي",
+                "أنا بحبك وعايز كتاب",
+                "صقف بإيديك الاتنين",
+              ].map((sample) => (
+                <button
+                  key={sample}
+                  type="button"
+                  className="btn-ghost sm"
+                  disabled={translating}
+                  onClick={() => {
+                    setText(sample);
+                    setSegOverrides({});
+                    onTranslateSentence?.(sample);
+                  }}
+                >
+                  <Languages size={11} strokeWidth={1.5} />
+                  <span dir="auto">{sample}</span>
+                </button>
+              ))}
+            </div>
+
+            {!translation && !translating && (
+              <div className="feedback-bar mono">
+                Enter any Arabic or English sentence above and press Translate to map words to our 18 right-hand signs, inspect missing vocabulary, view substitutes, and detect two-hand/arm limits.
+              </div>
+            )}
+
+            {translating && (
+              <div className="feedback-bar mono">
+                Analyzing sentence against 18 right-hand vocabulary gestures...
+              </div>
+            )}
+
+            {translation && !translating && (
+              <>
+                <div className={`translate-summary-card status-${translation.overall_status}`}>
+                  <div className="translate-seg-top mono" style={{ fontSize: 11 }}>
+                    <span className="meta-tag accent">
+                      {translation.overall_status.toUpperCase()}
+                    </span>
+                    <span className="meta-tag muted">
+                      {translation.method === "llm"
+                        ? `LLM:${(translation.llm_provider ?? "AI").toUpperCase()}`
+                        : "LEXICAL RULES"}
+                    </span>
+                  </div>
+                  <div dir="auto" style={{ fontWeight: 600, fontSize: 14 }}>
+                    {translation.summary_ar}
+                  </div>
+                  <div className="muted-text" style={{ fontSize: 12 }}>
+                    {translation.summary_en}
+                  </div>
+                </div>
+
+                {translation.hardware_blockers.length > 0 && (
+                  <div className="translate-blocker-box" dir="auto">
+                    <AlertTriangle size={15} strokeWidth={1.6} style={{ flexShrink: 0, marginTop: 2 }} />
+                    <div>
+                      <strong>عوائق الهاردوير (يد يمنى واحدة 5-DoF):</strong>{" "}
+                      {translation.hardware_blockers.join(" · ")}
+                    </div>
+                  </div>
+                )}
+
+                {translation.missing_vocabulary.length > 0 && (
+                  <div className="feedback-bar mono" dir="auto">
+                    MISSING VOCABULARY: {translation.missing_vocabulary.join(" · ")}
+                  </div>
+                )}
+
+                <div className="translate-seg-list">
+                  {translation.segments.map((seg, idx) => {
+                    const effectiveId = segOverrides[idx] || seg.gesture_id || seg.alternative_gesture_id;
+                    const g = effectiveId ? gesturesById.get(effectiveId) : undefined;
+                    const poseArr = g ? poseRecordToArray(g.target_pose) : null;
+                    const statusBadge =
+                      seg.status === "exact"
+                        ? "EXACT"
+                        : seg.status === "substitute"
+                          ? "SUBSTITUTE"
+                          : seg.status === "untranslatable_hardware"
+                            ? seg.limitation === "two_hands"
+                              ? "NEEDS 2 HANDS"
+                              : "ARM/FACE MOTION"
+                            : "MISSING VOCAB";
+
+                    return (
+                      <div key={`${seg.source_text}-${idx}`} className="translate-seg-row">
+                        <div className="translate-seg-top">
+                          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                            <strong dir="auto" style={{ fontSize: 13 }}>{seg.source_text}</strong>
+                            <span className="muted-text" dir="auto" style={{ fontSize: 12 }}>
+                              ({seg.meaning_ar})
+                            </span>
+                          </div>
+                          <span className={`meta-tag mono ${effectiveId ? "accent" : "muted"}`}>
+                            {statusBadge}
+                          </span>
+                        </div>
+
+                        <div dir="auto" style={{ fontSize: 12 }} className="muted-text">
+                          {seg.reason_ar || seg.reason_en}
+                        </div>
+
+                        <div className="translate-seg-actions">
+                          {g && poseArr && (
+                            <button
+                              type="button"
+                              className="btn-chip sm"
+                              disabled={busy}
+                              onClick={() => onRunGesture(g.gesture_id)}
+                            >
+                              <Play size={10} strokeWidth={1.5} />
+                              <span>{g.name_ar}</span>
+                              <span className="chip-sub mono">
+                                {g.gesture_id} [{poseArr.join(",")}]%
+                              </span>
+                            </button>
+                          )}
+
+                          {(seg.status === "substitute" || seg.status === "missing_vocab") && (
+                            <select
+                              className="translate-select"
+                              aria-label={`Select substitute gesture for ${seg.source_text}`}
+                              value={segOverrides[idx] ?? seg.alternative_gesture_id ?? ""}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setSegOverrides((prev) => ({ ...prev, [idx]: val }));
+                              }}
+                            >
+                              <option value="">-- Pick custom right-hand gesture --</option>
+                              {gestures.map((opt) => (
+                                <option key={opt.gesture_id} value={opt.gesture_id}>
+                                  {opt.name_ar} — {opt.name_en} ({opt.gesture_id})
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {translatedSteps.length > 0 && (
+                  <div className="seq-toolbar-row">
+                    <button
+                      type="button"
+                      className="btn-ghost sm"
+                      onClick={() => {
+                        setSeqName(translation.original_text.slice(0, 32) || "Translated Sequence");
+                        setSteps(translatedSteps);
+                        setVocabMode("sequence");
+                      }}
+                    >
+                      <Layers size={12} strokeWidth={1.5} />
+                      <span>Load into Sequence ({translatedSteps.length})</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-primary sm"
+                      style={{ marginLeft: "auto" }}
+                      disabled={busy}
+                      onClick={() =>
+                        onRunSequence(
+                          translatedSteps,
+                          translation.original_text.slice(0, 32) || "TRANSLATED_SEQ"
+                        )
+                      }
+                    >
+                      <Play size={12} strokeWidth={1.5} />
+                      <span>Actuate Translated Sequence ({translatedSteps.length})</span>
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         )}
 

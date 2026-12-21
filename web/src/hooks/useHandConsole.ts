@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import gesturesLibrary from "@/data/gestures.json";
 import { FINGER_SPECS } from "@/lib/fingers";
-import type { ActivityEvent, DeviceHealth, GestureDef } from "@/lib/types";
+import type { ActivityEvent, DeviceHealth, GestureDef, TranslationAnalysis } from "@/lib/types";
 
 export interface GestureItem {
   gesture_id: string;
@@ -67,6 +67,8 @@ export function useHandConsole() {
   const [methodLabel, setMethodLabel] = useState<string>("STANDBY");
   const [feedback, setFeedback] = useState<string>("");
   const [busy, setBusy] = useState(false);
+  const [translation, setTranslation] = useState<TranslationAnalysis | null>(null);
+  const [translating, setTranslating] = useState(false);
 
   const animTimersRef = useRef<number[]>([]);
   const lastCamSyncAtRef = useRef<number>(0);
@@ -229,6 +231,76 @@ export function useHandConsole() {
       }
     },
     [headers, playPreviewSequence, refresh]
+  );
+
+  const translateSentence = useCallback(
+    async (inputText: string) => {
+      const trimmed = inputText.trim();
+      if (!trimmed) return;
+      setTranslating(true);
+      setFeedback("Translating sentence against right-hand vocabulary...");
+      try {
+        const res = await fetch("/api/v1/translate", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ text: trimmed }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setFeedback(`Error: ${data.error ?? res.statusText}`);
+          return;
+        }
+        const analysis = data.translation as TranslationAnalysis | undefined;
+        if (!analysis) {
+          setFeedback("Translation response empty.");
+          return;
+        }
+        setTranslation(analysis);
+        setMethodLabel(analysis.method === "llm" ? "TRANSLATE • LLM" : "TRANSLATE • RULES");
+        setConfidence(
+          analysis.overall_status === "translatable"
+            ? 1.0
+            : analysis.overall_status === "partial"
+              ? 0.65
+              : 0
+        );
+
+        if (analysis.sequence_gesture_ids.length > 0) {
+          const firstId = analysis.sequence_gesture_ids[0];
+          const firstG = GESTURES_BY_ID.get(firstId);
+          setActiveGestureId(firstId);
+          setCurrentSignMeaning(analysis.summary_ar);
+          setCurrentGloss(
+            `TRANSLATE · [${analysis.sequence_gesture_ids.join(" → ")}]${
+              analysis.missing_vocabulary.length > 0
+                ? ` · Missing: ${analysis.missing_vocabulary.join(", ")}`
+                : ""
+            }`
+          );
+          if (firstG?.keyframes[0]) {
+            const poseArr = poseObjectToArray(firstG.keyframes[0].pose);
+            setPreviewPose(poseArr);
+            setSliderPose(poseArr);
+          }
+          setFeedback(`Mapped ${analysis.sequence_gesture_ids.length} right-hand sign(s). Review below or Actuate Sequence.`);
+        } else {
+          setActiveGestureId("UNSUPPORTED");
+          setCurrentSignMeaning(analysis.summary_ar);
+          setCurrentGloss(
+            analysis.hardware_blockers[0] ??
+              (analysis.missing_vocabulary.length > 0
+                ? `Missing vocab: ${analysis.missing_vocabulary.join(", ")}`
+                : "UNTRANSLATABLE WITH SINGLE RIGHT HAND")
+          );
+          setFeedback(analysis.summary_ar);
+        }
+      } catch {
+        setFeedback("Network error while translating sentence.");
+      } finally {
+        setTranslating(false);
+      }
+    },
+    [headers]
   );
 
   const runGesture = useCallback(
@@ -544,7 +616,10 @@ export function useHandConsole() {
     methodLabel,
     feedback,
     busy,
+    translation,
+    translating,
     sendMessage,
+    translateSentence,
     runGesture,
     updateSliderLocal,
     sendPose,

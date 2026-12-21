@@ -197,7 +197,10 @@ export default function HomePage() {
               feedback={consoleState.feedback}
               busy={consoleState.busy}
               isExecuting={isExecuting}
+              translation={consoleState.translation}
+              translating={consoleState.translating}
               onSendMessage={consoleState.sendMessage}
+              onTranslateSentence={consoleState.translateSentence}
               onRunGesture={consoleState.runGesture}
               onRunSequence={consoleState.sendSequence}
             />

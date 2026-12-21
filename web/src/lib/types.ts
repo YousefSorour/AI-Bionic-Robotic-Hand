@@ -122,3 +122,42 @@ export interface ActivityEvent {
   kind: "command" | "stop" | "reset" | "error" | "message";
   summary: string;
 }
+
+export type TranslationSegmentStatus =
+  | "exact"
+  | "substitute"
+  | "missing_vocab"
+  | "untranslatable_hardware";
+
+export type HardwareLimitation =
+  | "none"
+  | "two_hands"
+  | "wrist_or_arm_motion"
+  | "no_vocab"
+  | "negation_or_question";
+
+export interface TranslationSegment {
+  source_text: string;
+  meaning_ar: string;
+  meaning_en: string;
+  status: TranslationSegmentStatus;
+  gesture_id: string | null;
+  alternative_gesture_id: string | null;
+  limitation: HardwareLimitation;
+  reason_ar: string;
+  reason_en: string;
+}
+
+export interface TranslationAnalysis {
+  original_text: string;
+  overall_status: "translatable" | "partial" | "untranslatable";
+  can_actuate_right_hand: boolean;
+  method: "llm" | "rules";
+  llm_provider: string | null;
+  summary_ar: string;
+  summary_en: string;
+  missing_vocabulary: string[];
+  hardware_blockers: string[];
+  segments: TranslationSegment[];
+  sequence_gesture_ids: string[];
+}
