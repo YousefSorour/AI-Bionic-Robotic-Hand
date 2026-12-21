@@ -54,7 +54,11 @@ bool ServoOutput::anyEnergized() const {
 class Pca9685Output : public ServoOutput {
  public:
   bool begin() override {
+    if (wireStarted_) {
+      Wire.end();
+    }
     Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+    wireStarted_ = true;
     // Allow external buck converter / PCA9685 logic rail up to ~600ms to settle on cold boot.
     uint8_t err = 1;
     for (uint8_t attempt = 0; attempt < 5; attempt++) {
@@ -91,6 +95,7 @@ class Pca9685Output : public ServoOutput {
  private:
   Adafruit_PWMServoDriver pwm_{PCA9685_I2C_ADDR, Wire};
   bool initialized_ = false;
+  bool wireStarted_ = false;
 };
 
 ServoOutput* createServoOutput() { return new Pca9685Output(); }

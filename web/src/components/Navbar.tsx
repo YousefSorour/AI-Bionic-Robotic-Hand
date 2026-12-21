@@ -21,7 +21,7 @@ export default function Navbar({
   onResetPose,
   onEmergencyStop,
 }: NavbarProps) {
-  const isFault = deviceState === "estop" || deviceState === "error";
+  const isFault = online && (deviceState === "estop" || deviceState === "error");
   const statusLabel = isFault
     ? `ESP ${deviceState?.toUpperCase()} • HALTED`
     : online

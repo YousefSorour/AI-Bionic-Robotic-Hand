@@ -167,7 +167,7 @@ function RoboticHandAssembly({
   const avgRef = useRef(0);
 
   const indicatorColor =
-    deviceState === "estop" || deviceState === "error"
+    online && (deviceState === "estop" || deviceState === "error")
       ? "#EF4444"
       : online
         ? "#10B981"

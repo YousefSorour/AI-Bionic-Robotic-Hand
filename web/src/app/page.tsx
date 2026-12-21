@@ -93,7 +93,7 @@ export default function HomePage() {
 
   const online = Boolean(consoleState.status?.online);
   const health = consoleState.health;
-  const isFault = health?.state === "estop" || health?.state === "error";
+  const isFault = online && (health?.state === "estop" || health?.state === "error");
   const isExecuting = Boolean(
     consoleState.busy ||
       health?.state === "executing" ||
@@ -144,7 +144,7 @@ export default function HomePage() {
                 </span>
                 <span className="esp-cell-kv">
                   <span>STATE</span>
-                  <strong>{health?.state?.toUpperCase() ?? (online ? "IDLE" : "STANDBY")}</strong>
+                  <strong>{online ? (health?.state?.toUpperCase() ?? "IDLE") : "STANDBY"}</strong>
                 </span>
                 <span className="esp-cell-kv">
                   <span>KV</span>
@@ -168,6 +168,21 @@ export default function HomePage() {
           {health && !health.calibrated && (
             <div className="warn-banner">
               <strong>HAND_CALIBRATED=0:</strong> Calibrate all 5 servos via serial (<code className="mono">cal</code>) before physical hardware actuation.
+            </div>
+          )}
+
+          {online && health?.state === "error" && (
+            <div className="warn-banner" role="alert">
+              <strong>ESP32 ERROR ({health.last_error ?? "fault"}):</strong>{" "}
+              {health.last_error === "driver_not_found"
+                ? "PCA9685 not detected at 0x40. Check GPIO 21 (SDA), GPIO 22 (SCL), 3.3V VCC, and GND wiring, then click Reset."
+                : "Hardware fault latched on ESP32. Inspect wiring/power and click Reset."}
+            </div>
+          )}
+
+          {online && health?.state === "estop" && (
+            <div className="warn-banner" role="alert">
+              <strong>EMERGENCY STOP ACTIVE:</strong> Servos are de-energised. Click Reset to resume actuation.
             </div>
           )}
 
