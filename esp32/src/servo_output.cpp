@@ -64,8 +64,8 @@ class Pca9685Output : public ServoOutput {
       delay(120);
     }
     if (err != 0) {
-      Serial.printf("[servo] PCA9685 not found at 0x%02X (check SDA=19, SCL=18, VCC=3.3V, GND wiring)\n",
-                    PCA9685_I2C_ADDR);
+      Serial.printf("[servo] PCA9685 not found at 0x%02X (check SDA=%d, SCL=%d, VCC=3.3V, GND wiring)\n",
+                    PCA9685_I2C_ADDR, I2C_SDA_PIN, I2C_SCL_PIN);
       return false;
     }
     pwm_.begin();

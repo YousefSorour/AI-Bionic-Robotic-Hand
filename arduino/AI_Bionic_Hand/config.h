@@ -25,8 +25,8 @@
 #define WIFI_REDUCED_TX_POWER 0
 #else
 // Classic ESP32-WROOM-32 DevKit
-#define I2C_SDA_PIN           19
-#define I2C_SCL_PIN           18
+#define I2C_SDA_PIN           21
+#define I2C_SCL_PIN           22
 #define ESTOP_BUTTON_PIN      0    // on-board BOOT button, active LOW
 #define STATUS_LED_PIN        2    // on-board LED on many DevKits (-1 = none)
 #define STATUS_LED_ACTIVE_LOW 0

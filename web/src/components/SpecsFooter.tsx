@@ -67,7 +67,7 @@ export default function SpecsFooter() {
                 </tr>
                 <tr>
                   <td>PWM Controller</td>
-                  <td className="mono">PCA9685 16-Channel I2C (0x40, 50 Hz, SDA 19 / SCL 18)</td>
+                  <td className="mono">PCA9685 16-Channel I2C (0x40, 50 Hz, SDA 21 / SCL 22)</td>
                 </tr>
                 <tr>
                   <td>Microcontroller</td>
@@ -164,8 +164,8 @@ export default function SpecsFooter() {
               <h4 className="mono">PINOUT &amp; REPOSITORY</h4>
               <ul className="about-list">
                 <li>
-                  <strong>I2C Bus:</strong> ESP32 <code className="mono">GPIO 19 (SDA)</code> &amp;{" "}
-                  <code className="mono">GPIO 18 (SCL)</code> → PCA9685 (<code className="mono">0x40</code>,{" "}
+                  <strong>I2C Bus:</strong> ESP32 <code className="mono">GPIO 21 (SDA)</code> &amp;{" "}
+                  <code className="mono">GPIO 22 (SCL)</code> → PCA9685 (<code className="mono">0x40</code>,{" "}
                   <code className="mono">3.3V</code> VCC).
                 </li>
                 <li>

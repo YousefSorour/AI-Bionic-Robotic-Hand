@@ -61,7 +61,7 @@ Text / Voice / Camera  ──▶  Gesture Identified  ──▶  Finger Position
                                 ▼
 ┌────────────────────── ESP32 Embedded Controller ──────────────────────┐
 │ • 100 Hz FreeRTOS Smoothstep Interpolation + Watchdog + E-Stop        │
-│ • PCA9685 I2C (0x40, 50 Hz, SDA GPIO 19, SCL GPIO 18) -> 5× MG995     │
+│ • PCA9685 I2C (0x40, 50 Hz, SDA GPIO 21, SCL GPIO 22) -> 5× MG995     │
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -85,8 +85,8 @@ Text / Voice / Camera  ──▶  Gesture Identified  ──▶  Finger Position
 
 ### Pinout & Calibrated Right-Hand Channel Mapping
 - **ESP32 ↔ PCA9685 I2C (`0x40`, 50 Hz):**
-  - `GPIO 18` → `SCL`
-  - `GPIO 19` → `SDA`
+  - `GPIO 22` → `SCL`
+  - `GPIO 21` → `SDA`
   - `3V3` → `VCC` (logic power, separate from servo `V+` rail)
   - `GND` → Common Ground shared with battery, buck converter, and PCA9685
 - **Hardware E-Stop / Wi-Fi Reset (`GPIO 0` BOOT):** Short press triggers immediate E-Stop; holding `≥ 3s` clears saved Wi-Fi and opens the `BionicHand-Setup` portal.
@@ -136,7 +136,7 @@ npm run dev
 ```
 
 ### Firmware Flashing (`esp32/` PlatformIO or `arduino/` Arduino IDE)
-- **PlatformIO (default `esp32dev`, SCL 18 / SDA 19):**
+- **PlatformIO (default `esp32dev`, SDA 21 / SCL 22):**
   ```powershell
   cd esp32
   pio run -t upload
