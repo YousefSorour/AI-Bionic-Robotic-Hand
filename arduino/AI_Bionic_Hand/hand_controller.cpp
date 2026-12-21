@@ -206,6 +206,20 @@ void HandController::tick() {
   } else if (state_ == DeviceState::Idle && RELAX_WHEN_IDLE && !calibrating_ && motion_.output()->anyEnergized() &&
              now - idleSince_ > IDLE_RELAX_MS && atRestLocked()) {
     motion_.output()->relaxAll();
+  } else if (state_ == DeviceState::Error && !driverOk_ && strcmp(lastError_, "exec_watchdog") != 0 &&
+             now - lastDriverProbeAt_ >= 1500) {
+    lastDriverProbeAt_ = now;
+    if (motion_.output()->probeQuick()) {
+      driverOk_ = true;
+      motion_.output()->relaxAll();
+      state_ = DeviceState::Idle;
+      lastError_[0] = '\0';
+      idleSince_ = now;
+      Serial.println("[hand] PCA9685 detected -> auto-recovered to idle");
+    } else {
+      const char* diag = motion_.output()->lastError();
+      if (diag && diag[0]) copyStr(lastError_, diag, sizeof(lastError_));
+    }
   }
 }
 

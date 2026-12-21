@@ -53,7 +53,11 @@ bool ServoOutput::anyEnergized() const {
 #if SERVO_DRIVER == SERVO_DRIVER_PCA9685
 class Pca9685Output : public ServoOutput {
  public:
-  bool begin() override {
+  bool begin() override { return initBusAndProbe(5, true); }
+  bool probeQuick() override { return initBusAndProbe(1, false); }
+
+ private:
+  bool initBusAndProbe(uint8_t attempts, bool logFailure) {
     lastError_[0] = '\0';
     if (wireStarted_) {
       Wire.end();
@@ -72,14 +76,14 @@ class Pca9685Output : public ServoOutput {
     pinMode(I2C_SCL_PIN, INPUT);
 
     Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+    Wire.setTimeOut(15);
     wireStarted_ = true;
-    // Allow external buck converter / PCA9685 logic rail up to ~600ms to settle on cold boot.
     uint8_t err = 1;
-    for (uint8_t attempt = 0; attempt < 5; attempt++) {
+    for (uint8_t attempt = 0; attempt < attempts; attempt++) {
       Wire.beginTransmission(PCA9685_I2C_ADDR);
       err = Wire.endTransmission();
       if (err == 0) break;
-      delay(120);
+      if (attempt + 1 < attempts) delay(120);
     }
     if (err != 0) {
       uint8_t foundAddr = 0;
@@ -97,10 +101,12 @@ class Pca9685Output : public ServoOutput {
       } else {
         Wire.end();
         Wire.begin(I2C_SCL_PIN, I2C_SDA_PIN);
+        Wire.setTimeOut(15);
         Wire.beginTransmission(PCA9685_I2C_ADDR);
         const bool swappedOk = (Wire.endTransmission() == 0);
         Wire.end();
         Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+        Wire.setTimeOut(15);
 
         if (swappedOk) {
           snprintf(lastError_, sizeof(lastError_), "i2c_sda_scl_swapped");
@@ -115,9 +121,11 @@ class Pca9685Output : public ServoOutput {
         }
       }
 
-      Serial.printf(
-          "[servo] PCA9685 not found at 0x%02X | SDA(GPIO %d) pullup=%d | SCL(GPIO %d) pullup=%d | diag=%s\n",
-          PCA9685_I2C_ADDR, I2C_SDA_PIN, sdaPullUp ? 1 : 0, I2C_SCL_PIN, sclPullUp ? 1 : 0, lastError_);
+      if (logFailure) {
+        Serial.printf(
+            "[servo] PCA9685 not found at 0x%02X | SDA(GPIO %d) pullup=%d | SCL(GPIO %d) pullup=%d | diag=%s\n",
+            PCA9685_I2C_ADDR, I2C_SDA_PIN, sdaPullUp ? 1 : 0, I2C_SCL_PIN, sclPullUp ? 1 : 0, lastError_);
+      }
       return false;
     }
     pwm_.begin();

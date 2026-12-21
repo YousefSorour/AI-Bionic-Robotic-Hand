@@ -76,6 +76,7 @@ class HandController {
   uint32_t execStart_ = 0;
   uint32_t execBudgetMs_ = 0;
   uint32_t idleSince_ = 0;
+  uint32_t lastDriverProbeAt_ = 0;
   bool calibrating_ = false;  // raw pulse applied; motion pose unknown
   char lastError_[48] = "";
   CommandRecord history_[COMMAND_HISTORY_SIZE] = {};

@@ -8,6 +8,7 @@ class ServoOutput {
  public:
   virtual ~ServoOutput() = default;
   virtual bool begin() = 0;  // false = driver not found / init failed
+  virtual bool probeQuick() { return begin(); }
   const char* lastError() const { return lastError_; }
 
   // Flexion percent -> calibrated pulse, clamped to the actuator's hard limits.
