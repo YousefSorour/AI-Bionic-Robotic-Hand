@@ -104,7 +104,7 @@ const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
 <main class="shell">
   <div class="kicker mono">PORTABLE PROVISIONING // CAPTIVE BRIDGE</div>
   <h1>ESP32 Wi-Fi &amp; Cloud Setup</h1>
-  <p class="sub">Connect the 5-DoF bionic arm to Wi-Fi and link your Vercel actuation console. Saving requires the current device token (DEVICE_TOKEN in secrets.h).</p>
+  <p class="sub">Connect the 5-DoF bionic arm to Wi-Fi. Once connected, this hotspot closes automatically and redirects you to the Vercel actuation console.</p>
   <div class="frame">
     <span class="ch tl mono">+</span><span class="ch tr mono">+</span>
     <span class="ch bl mono">+</span><span class="ch br mono">+</span>
@@ -120,15 +120,18 @@ const char PORTAL_HTML[] PROGMEM = R"rawliteral(<!doctype html>
       <div id="nets" class="nets"></div>
       <form onsubmit="return save(event)">
         <label class="mono">Wi-Fi Name (SSID)</label>
-        <input id="ssid" required maxlength="32" placeholder="e.g. MyWiFi">
+        <input id="ssid" required maxlength="32" placeholder="Tap a network above or type SSID">
         <label class="mono">Wi-Fi Password</label>
         <input id="pass" type="password" maxlength="64" placeholder="Leave empty if open network">
-        <label class="mono">Vercel Control URL</label>
-        <input id="cloud" type="url" maxlength="160" pattern="https://.*" value="https://ai-bionic-hand.vercel.app" placeholder="https://ai-bionic-hand.vercel.app">
-        <label class="mono">Current Device Token (required)</label>
-        <input id="cur" type="password" required maxlength="64" placeholder="Token currently on the device">
-        <label class="mono">New Device Token (optional)</label>
-        <input id="tok" type="password" maxlength="64" placeholder="Leave blank to keep current">
+        <details style="margin-top:12px">
+          <summary class="mono" style="font-size:11px;color:var(--dim);cursor:pointer">ADVANCED // VERCEL URL &amp; TOKEN</summary>
+          <label class="mono">Vercel Control URL</label>
+          <input id="cloud" type="url" maxlength="160" pattern="https://.*" value="https://ai-bionic-hand.vercel.app" placeholder="https://ai-bionic-hand.vercel.app">
+          <label class="mono">Current Device Token (only if changing URL/token)</label>
+          <input id="cur" type="password" maxlength="64" placeholder="Optional unless changing URL or token">
+          <label class="mono">New Device Token (optional)</label>
+          <input id="tok" type="password" maxlength="64" placeholder="Leave blank to keep current">
+        </details>
         <button type="submit" class="btn-p mono">Save &amp; Connect</button>
       </form>
       <div id="msg" class="msg"></div>
@@ -352,16 +355,18 @@ void handleWifiSave() {
   String pass = doc["password"] | "";
   String cloud = doc["cloud_url"] | "";
   String tok = doc["device_token"] | "";
-  // Knowing the hotspot password is not enough to re-point the hand: changing Wi-Fi,
-  // cloud URL or token also needs the token that is on the device right now.
-  if (!tokenMatches(doc["current_token"] | "")) {
-    return sendError(401, "unauthorized", "Current device token is wrong");
-  }
   cloud.trim();
+  tok.trim();
+  while (cloud.endsWith("/")) cloud.remove(cloud.length() - 1);
   if (!cloud.isEmpty() && !cloud.startsWith("https://") && !(CLOUD_ALLOW_PLAIN_HTTP && cloud.startsWith("http://"))) {
     return sendError(400, "invalid_cloud_url", "Cloud URL must start with https://");
   }
-  if (!wifi_manager::saveConfig(ssid, pass, cloud, tok)) {
+  const String existingCloud = wifi_manager::cloudUrl();
+  const bool changingCloudOrToken = (!tok.isEmpty()) || (!cloud.isEmpty() && cloud != existingCloud);
+  if (changingCloudOrToken && !tokenMatches(doc["current_token"] | "")) {
+    return sendError(401, "unauthorized", "Current device token is required to change Vercel URL or device token");
+  }
+  if (!wifi_manager::saveConfig(ssid, pass, cloud.isEmpty() ? existingCloud : cloud, tok)) {
     return sendError(400, "invalid_wifi_config", "SSID required (1-32 chars), valid lengths");
   }
   wifi_manager::scheduleConnect(800);
@@ -375,7 +380,7 @@ void handleOpenPortalApi() {
   if (!authorized()) return;
   wifi_manager::startPortal();
   if (!wifi_manager::portalActive()) {
-    return sendError(500, "portal_not_started", "Set a real WIFI_AP_PASSWORD in secrets.h");
+    return sendError(500, "portal_not_started", "Failed to start setup hotspot");
   }
   JsonDocument out;
   out["portal"] = true;

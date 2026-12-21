@@ -4,11 +4,11 @@
   "notice": "Right-hand 5-DoF candidate vocabulary. NO entry in this file has been linguistically validated unless marked verified with an authoritative ESL source. Poses are in flexion percent (0 = fully open/extended, 100 = fully closed/flexed); firmware maps percent to calibrated PCA9685 endpoints.",
 
   "actuators": [
-    { "key": "thumb",  "description": "Servo 0 (PCA9685 channel 0) - thumb flexion, MG995R" },
-    { "key": "index",  "description": "Servo 1 (PCA9685 channel 1) - index finger flexion, MG995R" },
-    { "key": "middle", "description": "Servo 2 (PCA9685 channel 2) - middle finger flexion, MG995R" },
-    { "key": "ring",   "description": "Servo 3 (PCA9685 channel 3) - ring finger flexion, MG995R" },
-    { "key": "little", "description": "Servo 4 (PCA9685 channel 4) - little finger flexion, MG995R" }
+    { "key": "thumb",  "description": "Servo 0 (PCA9685 CH0) - thumb flexion, MG995R (180 open -> 50 closed)" },
+    { "key": "index",  "description": "Servo 1 (PCA9685 CH4) - index finger flexion, MG995R (180 open -> 40 closed)" },
+    { "key": "middle", "description": "Servo 2 (PCA9685 CH3) - middle finger flexion, MG995R (180 open -> 55 closed)" },
+    { "key": "ring",   "description": "Servo 3 (PCA9685 CH2) - ring finger flexion, MG995R (170 open -> 30 closed)" },
+    { "key": "little", "description": "Servo 4 (PCA9685 CH1) - little finger flexion, MG995R (180 open -> 70 closed)" }
   ],
 
   "rest_pose": { "thumb": 0, "index": 0, "middle": 0, "ring": 0, "little": 0 },
@@ -202,36 +202,36 @@
       "gesture_id": "NUMBER_SIX_RH",
       "name_ar": "رقم 6 (يد يمنى)",
       "name_en": "Right-hand 6",
-      "handshape": "Thumb and little closed (100%), three middle fingers open (0%)",
+      "handshape": "Thumb and little half-touch (50%), index/middle/ring open (0%)",
       "description": "Right-hand single-hand number 6 candidate.",
       "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
       "mechanical_validation": { "status": "untested", "notes": null },
       "keyframes": [
-        { "pose": { "thumb": 100, "index": 0, "middle": 0, "ring": 0, "little": 100 }, "move_ms": 800, "hold_ms": 2000 }
+        { "pose": { "thumb": 50, "index": 0, "middle": 0, "ring": 0, "little": 50 }, "move_ms": 800, "hold_ms": 2000 }
       ]
     },
     {
       "gesture_id": "NUMBER_SEVEN_RH",
       "name_ar": "رقم 7 (يد يمنى)",
       "name_en": "Right-hand 7",
-      "handshape": "Thumb and ring closed (100%), index/middle/little open (0%)",
+      "handshape": "Thumb and ring half-touch (50%), index/middle/little open (0%)",
       "description": "Right-hand single-hand number 7 candidate.",
       "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
       "mechanical_validation": { "status": "untested", "notes": null },
       "keyframes": [
-        { "pose": { "thumb": 100, "index": 0, "middle": 0, "ring": 100, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
+        { "pose": { "thumb": 50, "index": 0, "middle": 0, "ring": 50, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
       ]
     },
     {
       "gesture_id": "NUMBER_EIGHT_RH",
       "name_ar": "رقم 8 (يد يمنى)",
       "name_en": "Right-hand 8",
-      "handshape": "Thumb and middle closed (100%), index/ring/little open (0%)",
+      "handshape": "Thumb and middle half-touch (50%), index/ring/little open (0%)",
       "description": "Right-hand single-hand number 8 candidate.",
       "linguistic_validation": { "status": "unverified", "source": null, "verified_by": null },
       "mechanical_validation": { "status": "untested", "notes": null },
       "keyframes": [
-        { "pose": { "thumb": 100, "index": 0, "middle": 100, "ring": 0, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
+        { "pose": { "thumb": 50, "index": 0, "middle": 50, "ring": 0, "little": 0 }, "move_ms": 800, "hold_ms": 2000 }
       ]
     }
   ],
@@ -416,7 +416,7 @@
       "label_ar": "بص / انتبه",
       "label_en": "Look / Attention",
       "description": "Draw attention, look over there, you, this or that.",
-      "phrases": { "ar": ["بص", "شوف", "انظر", "انتبه", "هناك", "هنا", "هذا"], "en": ["look", "there", "attention", "point"] },
+      "phrases": { "ar": ["بص", "شوف", "انظر", "انتبه", "هناك", "هنا", "هذا"], "en": ["look", "over there", "attention", "look here"] },
       "gesture_id": "L_SHAPE",
       "translation_note": "Right-hand L-shape pointing candidate."
     },

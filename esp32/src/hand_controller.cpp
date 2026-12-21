@@ -145,7 +145,10 @@ void HandController::emergencyStop(const char* reason) {
 
 bool HandController::reset() {
   Lock lock(mutex_);
-  if (!driverOk_) return false;
+  if (!driverOk_) {
+    driverOk_ = motion_.output()->begin();
+    if (!driverOk_) return false;
+  }
   if (state_ == DeviceState::Estop || state_ == DeviceState::Error) {
     motion_.output()->relaxAll();  // next command re-energises from the rest pose
     state_ = DeviceState::Idle;

@@ -55,9 +55,17 @@ class Pca9685Output : public ServoOutput {
  public:
   bool begin() override {
     Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
-    Wire.beginTransmission(PCA9685_I2C_ADDR);
-    if (Wire.endTransmission() != 0) {
-      Serial.printf("[servo] PCA9685 not found at 0x%02X (check SDA/SCL/VCC/GND wiring)\n", PCA9685_I2C_ADDR);
+    // Allow external buck converter / PCA9685 logic rail up to ~600ms to settle on cold boot.
+    uint8_t err = 1;
+    for (uint8_t attempt = 0; attempt < 5; attempt++) {
+      Wire.beginTransmission(PCA9685_I2C_ADDR);
+      err = Wire.endTransmission();
+      if (err == 0) break;
+      delay(120);
+    }
+    if (err != 0) {
+      Serial.printf("[servo] PCA9685 not found at 0x%02X (check SDA=19, SCL=18, VCC=3.3V, GND wiring)\n",
+                    PCA9685_I2C_ADDR);
       return false;
     }
     pwm_.begin();

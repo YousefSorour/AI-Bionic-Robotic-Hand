@@ -41,7 +41,8 @@ export default function FingerTester({
           </span>
           <h2>Per-Finger Actuation &amp; Joint Angles</h2>
           <p className="sub">
-            Command individual PCA9685 channels using calibrated Arduino Uno endpoints (180°/170° open → 30°–70° closed).
+            Right-hand anatomical order (Thumb → Index → Middle → Ring → Little) mapped to physical PCA9685 channels
+            (CH0 · CH4 · CH3 · CH2 · CH1) with calibrated endpoints.
           </p>
         </div>
 

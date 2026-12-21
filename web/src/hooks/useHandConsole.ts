@@ -369,7 +369,8 @@ export function useHandConsole() {
     async (
       pose: number[],
       detected?: { gestureId: string; nameAr: string; nameEn: string; handshape: string; confidence: number } | null,
-      syncToHardware = false
+      syncToHardware = false,
+      forceSend = false
     ) => {
       const clamped = pose.slice(0, 5).map((v) => Math.max(0, Math.min(100, Math.round(v))));
       while (clamped.length < 5) clamped.push(0);
@@ -381,13 +382,13 @@ export function useHandConsole() {
       if (detected) {
         setActiveGestureId(detected.gestureId);
         setCurrentSignMeaning(`${detected.nameAr} — ${detected.nameEn}`);
-        setCurrentGloss(`CAMERA RECOGNITION · ${detected.handshape}`);
+        setCurrentGloss(`CAMERA CAPTURE · ${detected.handshape}`);
         setConfidence(detected.confidence);
         setMethodLabel("CAMERA AI");
       } else {
-        setActiveGestureId("CAMERA_LIVE");
-        setCurrentSignMeaning("Live Camera Hand Mirror");
-        setCurrentGloss(`RIGHT HAND TRACKING · T:${clamped[0]}% I:${clamped[1]}% M:${clamped[2]}% R:${clamped[3]}% L:${clamped[4]}%`);
+        setActiveGestureId("CAMERA_CAPTURE");
+        setCurrentSignMeaning("Captured Right-Hand Pose");
+        setCurrentGloss(`STEADY CAPTURE · T:${clamped[0]}% I:${clamped[1]}% M:${clamped[2]}% R:${clamped[3]}% L:${clamped[4]}%`);
         setConfidence(null);
         setMethodLabel("CAMERA");
       }
@@ -395,7 +396,7 @@ export function useHandConsole() {
       if (!syncToHardware || camSyncInFlightRef.current) return;
       const now = Date.now();
       const maxDelta = clamped.reduce((mx, v, idx) => Math.max(mx, Math.abs(v - (lastCamPoseRef.current[idx] ?? 0))), 0);
-      if (now - lastCamSyncAtRef.current < 750 || maxDelta < 12) return;
+      if (!forceSend && (now - lastCamSyncAtRef.current < 1000 || maxDelta < 20)) return;
 
       lastCamSyncAtRef.current = now;
       lastCamPoseRef.current = clamped;
@@ -404,14 +405,18 @@ export function useHandConsole() {
         const res = await fetch("/api/v1/pose", {
           method: "POST",
           headers,
-          body: JSON.stringify({ p: clamped, move_ms: 500, hold_ms: 400 }),
+          body: JSON.stringify({ p: clamped, move_ms: 700, hold_ms: 2000 }),
         });
         const data = await res.json().catch(() => null);
         if (data?.execution?.ok) {
-          setFeedback(`Camera synced [${clamped.join(", ")}] -> ESP32`);
+          setFeedback(
+            detected
+              ? `Camera captured ${detected.gestureId} [${clamped.join(", ")}] -> ESP32`
+              : `Camera captured [${clamped.join(", ")}] -> ESP32`
+          );
         }
       } catch {
-        // Ignore transient camera mirror send failures
+        // Ignore transient camera send failures
       } finally {
         camSyncInFlightRef.current = false;
       }

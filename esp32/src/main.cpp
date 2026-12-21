@@ -22,23 +22,29 @@
 #error "Missing esp32/include/secrets.h - copy secrets.example.h to secrets.h and fill it in."
 #endif
 
+static volatile bool pendingPortalReset = false;
+
 static void controlTask(void*) {
   TickType_t lastWake = xTaskGetTickCount();
   bool stable = false;  // debounced button state (true = pressed)
   bool raw = false;
+  bool portalLongPressSent = false;
   uint32_t rawChangedAt = 0;
   for (;;) {
     uint32_t now = millis();
 
-    // E-stop button: active LOW. Accept a new state once the raw reading has been
-    // unchanged for ESTOP_DEBOUNCE_MS; trigger on the press edge.
+    // E-stop button: active LOW. Short press triggers e-stop; holding >= 3s requests Wi-Fi portal reset.
     bool reading = digitalRead(ESTOP_BUTTON_PIN) == LOW;
     if (reading != raw) {
       raw = reading;
       rawChangedAt = now;
+      if (!raw) portalLongPressSent = false;
     } else if (raw != stable && now - rawChangedAt >= ESTOP_DEBOUNCE_MS) {
       stable = raw;
       if (stable) hand.emergencyStop("button");
+    } else if (stable && !portalLongPressSent && now - rawChangedAt >= 3000) {
+      portalLongPressSent = true;
+      pendingPortalReset = true;
     }
 
     hand.tick();
@@ -87,6 +93,10 @@ void setup() {
 
 void loop() {
   uint32_t now = millis();
+  if (pendingPortalReset) {
+    pendingPortalReset = false;
+    wifi_manager::clearCredentials();
+  }
   wifi_manager::update(now);
   http_api::update();
   cloud_client::update(now);
