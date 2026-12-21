@@ -54,9 +54,23 @@ bool ServoOutput::anyEnergized() const {
 class Pca9685Output : public ServoOutput {
  public:
   bool begin() override {
+    lastError_[0] = '\0';
     if (wireStarted_) {
       Wire.end();
+      wireStarted_ = false;
     }
+
+    // Briefly apply internal pull-downs before Wire.begin() to detect whether
+    // the PCA9685 module's external pull-ups (tied to 3.3V VCC) are reaching
+    // SDA and SCL, helping pinpoint a disconnected wire or missing power.
+    pinMode(I2C_SDA_PIN, INPUT_PULLDOWN);
+    pinMode(I2C_SCL_PIN, INPUT_PULLDOWN);
+    delay(2);
+    const bool sdaPullUp = (digitalRead(I2C_SDA_PIN) == HIGH);
+    const bool sclPullUp = (digitalRead(I2C_SCL_PIN) == HIGH);
+    pinMode(I2C_SDA_PIN, INPUT);
+    pinMode(I2C_SCL_PIN, INPUT);
+
     Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
     wireStarted_ = true;
     // Allow external buck converter / PCA9685 logic rail up to ~600ms to settle on cold boot.
@@ -68,8 +82,42 @@ class Pca9685Output : public ServoOutput {
       delay(120);
     }
     if (err != 0) {
-      Serial.printf("[servo] PCA9685 not found at 0x%02X (check SDA=%d, SCL=%d, VCC=3.3V, GND wiring)\n",
-                    PCA9685_I2C_ADDR, I2C_SDA_PIN, I2C_SCL_PIN);
+      uint8_t foundAddr = 0;
+      for (uint8_t addr = 0x08; addr <= 0x77; addr++) {
+        if (addr == PCA9685_I2C_ADDR) continue;
+        Wire.beginTransmission(addr);
+        if (Wire.endTransmission() == 0) {
+          foundAddr = addr;
+          if (addr != 0x70) break;  // prefer specific address over PCA9685 All-Call 0x70
+        }
+      }
+
+      if (foundAddr != 0) {
+        snprintf(lastError_, sizeof(lastError_), "i2c_addr_0x%02X", foundAddr);
+      } else {
+        Wire.end();
+        Wire.begin(I2C_SCL_PIN, I2C_SDA_PIN);
+        Wire.beginTransmission(PCA9685_I2C_ADDR);
+        const bool swappedOk = (Wire.endTransmission() == 0);
+        Wire.end();
+        Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+
+        if (swappedOk) {
+          snprintf(lastError_, sizeof(lastError_), "i2c_sda_scl_swapped");
+        } else if (!sdaPullUp && !sclPullUp) {
+          snprintf(lastError_, sizeof(lastError_), "i2c_no_power_or_sda_scl");
+        } else if (!sdaPullUp && sclPullUp) {
+          snprintf(lastError_, sizeof(lastError_), "i2c_sda_disconnected");
+        } else if (sdaPullUp && !sclPullUp) {
+          snprintf(lastError_, sizeof(lastError_), "i2c_scl_disconnected");
+        } else {
+          snprintf(lastError_, sizeof(lastError_), "i2c_no_ack_check_gnd");
+        }
+      }
+
+      Serial.printf(
+          "[servo] PCA9685 not found at 0x%02X | SDA(GPIO %d) pullup=%d | SCL(GPIO %d) pullup=%d | diag=%s\n",
+          PCA9685_I2C_ADDR, I2C_SDA_PIN, sdaPullUp ? 1 : 0, I2C_SCL_PIN, sclPullUp ? 1 : 0, lastError_);
       return false;
     }
     pwm_.begin();

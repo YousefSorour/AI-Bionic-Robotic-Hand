@@ -32,7 +32,8 @@ bool HandController::begin(ServoOutput* out) {
     out->relaxAll();  // never move at power-on: servos stay limp until the first command
   } else {
     state_ = DeviceState::Error;
-    copyStr(lastError_, "driver_not_found", sizeof(lastError_));
+    const char* diag = out->lastError();
+    copyStr(lastError_, (diag && diag[0]) ? diag : "driver_not_found", sizeof(lastError_));
   }
   return driverOk_;
 }
@@ -147,7 +148,11 @@ bool HandController::reset() {
   Lock lock(mutex_);
   if (!driverOk_) {
     driverOk_ = motion_.output()->begin();
-    if (!driverOk_) return false;
+    if (!driverOk_) {
+      const char* diag = motion_.output()->lastError();
+      copyStr(lastError_, (diag && diag[0]) ? diag : "driver_not_found", sizeof(lastError_));
+      return false;
+    }
   }
   if (state_ == DeviceState::Estop || state_ == DeviceState::Error) {
     motion_.output()->relaxAll();  // next command re-energises from the rest pose

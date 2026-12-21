@@ -10,6 +10,7 @@ import Navbar from "@/components/Navbar";
 import SignMeaningBox from "@/components/SignMeaningBox";
 import SpecsFooter from "@/components/SpecsFooter";
 import { useHandConsole } from "@/hooks/useHandConsole";
+import { formatDeviceError } from "@/lib/device-error";
 
 const RoboticArmCanvas = dynamic(() => import("@/components/RoboticArmCanvas"), {
   ssr: false,
@@ -174,9 +175,7 @@ export default function HomePage() {
           {online && health?.state === "error" && (
             <div className="warn-banner" role="alert">
               <strong>ESP32 ERROR ({health.last_error ?? "fault"}):</strong>{" "}
-              {health.last_error === "driver_not_found"
-                ? "PCA9685 not detected at 0x40. Check GPIO 21 (SDA), GPIO 22 (SCL), 3.3V VCC, and GND wiring, then click Reset."
-                : "Hardware fault latched on ESP32. Inspect wiring/power and click Reset."}
+              {formatDeviceError(health.last_error)}
             </div>
           )}
 

@@ -1,3 +1,4 @@
+import { formatDeviceError } from "./device-error";
 import { getGesture } from "./gesture-engine";
 import { appendEvent, enqueueCommands, getHealth, getQueue } from "./store";
 import type { DeviceCommand } from "./types";
@@ -58,7 +59,7 @@ export async function dispatchCommands(commands: DeviceCommand[], label: string)
       ok: false,
       status: "failed",
       command_ids: [],
-      detail: `Device in error state (${health.last_error ?? "unknown"}). Check PCA9685 wiring and Reset.`,
+      detail: formatDeviceError(health.last_error),
     };
   }
 

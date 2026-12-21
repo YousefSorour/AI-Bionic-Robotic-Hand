@@ -8,6 +8,7 @@ class ServoOutput {
  public:
   virtual ~ServoOutput() = default;
   virtual bool begin() = 0;  // false = driver not found / init failed
+  const char* lastError() const { return lastError_; }
 
   // Flexion percent -> calibrated pulse, clamped to the actuator's hard limits.
   void writePercent(uint8_t actuator, float percent);
@@ -23,6 +24,7 @@ class ServoOutput {
   virtual void writeMicroseconds(uint8_t actuator, uint16_t us) = 0;
   virtual void relax(uint8_t actuator) = 0;
   bool energized_[ACTUATOR_COUNT] = {};
+  char lastError_[48] = "";
 };
 
 // Returns the implementation selected by SERVO_DRIVER in config.h.

@@ -22,7 +22,7 @@ enum class SubmitOutcome : uint8_t { Accepted, Duplicate, Busy, EstopActive, Not
 struct SubmitResult {
   SubmitOutcome outcome;
   CommandRecord record;  // valid for Accepted / Duplicate
-  char error[24];        // for Invalid / NotReady (copied: no pointer into shared state)
+  char error[48];        // for Invalid / NotReady (copied: no pointer into shared state)
 };
 
 struct HealthSnapshot {
@@ -32,7 +32,7 @@ struct HealthSnapshot {
   bool driver_ok;
   bool energized;
   uint8_t pose[ACTUATOR_COUNT];
-  char last_error[24];
+  char last_error[48];
 };
 
 class HandController {
@@ -77,7 +77,7 @@ class HandController {
   uint32_t execBudgetMs_ = 0;
   uint32_t idleSince_ = 0;
   bool calibrating_ = false;  // raw pulse applied; motion pose unknown
-  char lastError_[24] = "";
+  char lastError_[48] = "";
   CommandRecord history_[COMMAND_HISTORY_SIZE] = {};
   uint8_t historyNext_ = 0;
 };
