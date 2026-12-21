@@ -97,6 +97,7 @@ export interface SignStep {
   intent_label_ar: string;
   gesture_id: string | null;
   reason_ar: string | null;
+  frames?: Frame[];
 }
 
 export interface Interpretation {
@@ -136,6 +137,33 @@ export type HardwareLimitation =
   | "no_vocab"
   | "negation_or_question";
 
+export interface RemoteSignEntry {
+  sign_id: string;
+  category: "handshape" | "number" | "letter_ar" | "letter_en" | "word" | "phrase" | "unsupported_motion";
+  name_ar: string;
+  name_en: string;
+  hand_requirement:
+    | "right_hand_static"
+    | "right_hand_sequence"
+    | "two_hands_required"
+    | "wrist_or_arm_required"
+    | "facial_grammar_required";
+  can_execute: boolean;
+  handshape_summary: string;
+  keywords: string[];
+  frames: Frame[];
+  alternative_sign_id?: string | null;
+  limitation_note_ar?: string | null;
+  limitation_note_en?: string | null;
+}
+
+export interface CatalogStats {
+  source: "supabase_remote" | "local_fallback";
+  total_signs: number;
+  executable_signs: number;
+  unsupported_signs: number;
+}
+
 export interface TranslationSegment {
   source_text: string;
   meaning_ar: string;
@@ -146,6 +174,8 @@ export interface TranslationSegment {
   limitation: HardwareLimitation;
   reason_ar: string;
   reason_en: string;
+  frames?: Frame[];
+  source?: "supabase_remote" | "local_core";
 }
 
 export interface TranslationAnalysis {
@@ -154,6 +184,8 @@ export interface TranslationAnalysis {
   can_actuate_right_hand: boolean;
   method: "llm" | "rules";
   llm_provider: string | null;
+  catalog_source?: "supabase_remote" | "local_fallback";
+  catalog_total_signs?: number;
   summary_ar: string;
   summary_en: string;
   missing_vocabulary: string[];

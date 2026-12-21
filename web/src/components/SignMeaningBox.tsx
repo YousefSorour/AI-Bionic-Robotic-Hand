@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, ArrowDown, ArrowUp, Languages, Layers, Mic, MicOff, Play, Plus, Save, Send, Trash2, Zap } from "lucide-react";
 import type { GestureItem, SequenceStepInput } from "@/hooks/useHandConsole";
-import type { TranslationAnalysis } from "@/lib/types";
+import type { CatalogStats, TranslationAnalysis } from "@/lib/types";
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -43,6 +43,7 @@ interface SignMeaningBoxProps {
   gestures: GestureItem[];
   llmConfigured?: boolean;
   llmProvider?: string | null;
+  catalogStats?: CatalogStats;
   feedback: string;
   busy: boolean;
   isExecuting?: boolean;
@@ -83,6 +84,7 @@ export default function SignMeaningBox({
   gestures,
   llmConfigured = false,
   llmProvider = null,
+  catalogStats,
   feedback,
   busy,
   isExecuting = false,
@@ -124,8 +126,35 @@ export default function SignMeaningBox({
     if (!translation) return [];
     const out: SequenceStepInput[] = [];
     translation.segments.forEach((seg, idx) => {
-      const chosenId = segOverrides[idx] || seg.gesture_id || seg.alternative_gesture_id;
+      if (out.length >= 12) return;
+      const overrideId = segOverrides[idx];
+      if (overrideId) {
+        const g = gesturesById.get(overrideId);
+        if (!g) return;
+        out.push({
+          gestureId: g.gesture_id,
+          label: `${seg.source_text} → ${g.name_ar} (${g.name_en})`,
+          pose: poseRecordToArray(g.target_pose),
+          move_ms: 700,
+          hold_ms: defaultHoldMs,
+        });
+        return;
+      }
+      const chosenId = seg.gesture_id || seg.alternative_gesture_id;
       if (!chosenId) return;
+      if (seg.frames && seg.frames.length > 0) {
+        for (const frame of seg.frames) {
+          if (out.length >= 12) break;
+          out.push({
+            gestureId: chosenId,
+            label: `${seg.source_text} → ${seg.meaning_ar}`,
+            pose: frame.p,
+            move_ms: frame.move_ms,
+            hold_ms: frame.hold_ms,
+          });
+        }
+        return;
+      }
       const g = gesturesById.get(chosenId);
       if (!g) return;
       out.push({
@@ -136,7 +165,7 @@ export default function SignMeaningBox({
         hold_ms: defaultHoldMs,
       });
     });
-    return out.slice(0, 12);
+    return out;
   }, [defaultHoldMs, gesturesById, segOverrides, translation]);
 
   useEffect(() => {
@@ -482,13 +511,17 @@ export default function SignMeaningBox({
 
             {!translation && !translating && (
               <div className="feedback-bar mono">
-                Enter any Arabic or English sentence above and press Translate to map words to our 18 right-hand signs, inspect missing vocabulary, view substitutes, and detect two-hand/arm limits.
+                Enter any Arabic or English sentence above and press Translate to query{" "}
+                {catalogStats?.source === "supabase_remote"
+                  ? `Supabase Remote DB (${catalogStats.total_signs} right-hand entries)`
+                  : `${gestures.length} core right-hand signs`}
+                , map words, inspect missing vocabulary, view substitutes, and detect two-hand/arm limits.
               </div>
             )}
 
             {translating && (
               <div className="feedback-bar mono">
-                Analyzing sentence against 18 right-hand vocabulary gestures...
+                Querying Supabase catalog &amp; analyzing sentence for single right hand...
               </div>
             )}
 
@@ -496,9 +529,16 @@ export default function SignMeaningBox({
               <>
                 <div className={`translate-summary-card status-${translation.overall_status}`}>
                   <div className="translate-seg-top mono" style={{ fontSize: 11 }}>
-                    <span className="meta-tag accent">
-                      {translation.overall_status.toUpperCase()}
-                    </span>
+                    <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                      <span className="meta-tag accent">
+                        {translation.overall_status.toUpperCase()}
+                      </span>
+                      <span className="meta-tag muted">
+                        {translation.catalog_source === "supabase_remote"
+                          ? `SUPABASE DB (${translation.catalog_total_signs ?? catalogStats?.total_signs ?? "?"})`
+                          : "LOCAL CACHE"}
+                      </span>
+                    </div>
                     <span className="meta-tag muted">
                       {translation.method === "llm"
                         ? `LLM:${(translation.llm_provider ?? "AI").toUpperCase()}`
@@ -531,9 +571,15 @@ export default function SignMeaningBox({
 
                 <div className="translate-seg-list">
                   {translation.segments.map((seg, idx) => {
-                    const effectiveId = segOverrides[idx] || seg.gesture_id || seg.alternative_gesture_id;
+                    const overrideId = segOverrides[idx];
+                    const effectiveId = overrideId || seg.gesture_id || seg.alternative_gesture_id;
                     const g = effectiveId ? gesturesById.get(effectiveId) : undefined;
-                    const poseArr = g ? poseRecordToArray(g.target_pose) : null;
+                    const remoteFrames = !overrideId && seg.frames && seg.frames.length > 0 ? seg.frames : null;
+                    const poseArr = g
+                      ? poseRecordToArray(g.target_pose)
+                      : remoteFrames
+                        ? remoteFrames[0].p
+                        : null;
                     const statusBadge =
                       seg.status === "exact"
                         ? "EXACT"
@@ -554,9 +600,14 @@ export default function SignMeaningBox({
                               ({seg.meaning_ar})
                             </span>
                           </div>
-                          <span className={`meta-tag mono ${effectiveId ? "accent" : "muted"}`}>
-                            {statusBadge}
-                          </span>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                            {seg.source === "supabase_remote" && !overrideId && (
+                              <span className="meta-tag mono muted">SUPABASE</span>
+                            )}
+                            <span className={`meta-tag mono ${effectiveId ? "accent" : "muted"}`}>
+                              {statusBadge}
+                            </span>
+                          </div>
                         </div>
 
                         <div dir="auto" style={{ fontSize: 12 }} className="muted-text">
@@ -564,17 +615,33 @@ export default function SignMeaningBox({
                         </div>
 
                         <div className="translate-seg-actions">
-                          {g && poseArr && (
+                          {effectiveId && poseArr && (
                             <button
                               type="button"
                               className="btn-chip sm"
                               disabled={busy}
-                              onClick={() => onRunGesture(g.gesture_id)}
+                              onClick={() => {
+                                if (g) {
+                                  onRunGesture(g.gesture_id);
+                                } else if (remoteFrames) {
+                                  onRunSequence(
+                                    remoteFrames.map((fr) => ({
+                                      gestureId: effectiveId,
+                                      label: `${seg.source_text} → ${seg.meaning_ar}`,
+                                      pose: fr.p,
+                                      move_ms: fr.move_ms,
+                                      hold_ms: fr.hold_ms,
+                                    })),
+                                    effectiveId
+                                  );
+                                }
+                              }}
                             >
                               <Play size={10} strokeWidth={1.5} />
-                              <span>{g.name_ar}</span>
+                              <span>{g ? g.name_ar : seg.meaning_ar}</span>
                               <span className="chip-sub mono">
-                                {g.gesture_id} [{poseArr.join(",")}]%
+                                {effectiveId} [{poseArr.join(",")}]%
+                                {remoteFrames && remoteFrames.length > 1 ? ` · ${remoteFrames.length}f` : ""}
                               </span>
                             </button>
                           )}

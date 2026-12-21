@@ -4,7 +4,7 @@ import { interpretMessage } from "@/lib/ai-agent";
 import { requireControlPasscode } from "@/lib/auth";
 import { BackendError, interpretViaBackend } from "@/lib/backend-client";
 import { dispatchCommands } from "@/lib/dispatch";
-import { buildGestureCommand } from "@/lib/gesture-engine";
+import { buildGestureCommand, buildSequenceCommand } from "@/lib/gesture-engine";
 import { appendEvent } from "@/lib/store";
 import type { DeviceCommand, Interpretation } from "@/lib/types";
 
@@ -40,9 +40,10 @@ export async function POST(req: Request) {
   } else {
     interpretation = await interpretMessage(text);
   }
-  const performable = interpretation.signs.map((s) => s.gesture_id).filter((g): g is string => Boolean(g));
+  const performableSteps = interpretation.signs.filter((s) => Boolean(s.gesture_id));
+  const performable = performableSteps.map((s) => s.gesture_id as string);
 
-  if (interpretation.status !== "success" || performable.length === 0) {
+  if (interpretation.status !== "success" || performableSteps.length === 0) {
     await appendEvent("message", `Text "${text}" -> not executed (${interpretation.reason ?? "unsupported"})`);
     return NextResponse.json({
       request_id: requestId,
@@ -52,9 +53,14 @@ export async function POST(req: Request) {
   }
 
   const commands: DeviceCommand[] = [];
-  for (let i = 0; i < performable.length; i++) {
-    const stepId = performable.length === 1 ? requestId : `${requestId}.${i}`;
-    const built = buildGestureCommand(performable[i], stepId);
+  for (let i = 0; i < performableSteps.length; i++) {
+    const step = performableSteps[i];
+    const gid = step.gesture_id as string;
+    const stepId = performableSteps.length === 1 ? requestId : `${requestId}.${i}`;
+    const built =
+      step.frames && step.frames.length > 0
+        ? buildSequenceCommand(step.frames, gid, stepId)
+        : buildGestureCommand(gid, stepId);
     if (built.error || !built.command) {
       return NextResponse.json(
         {

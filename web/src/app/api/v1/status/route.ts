@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getConfiguredLLMProvider } from "@/lib/ai-agent";
 import { isPasscodeRequired, requireControlPasscode } from "@/lib/auth";
 import { library } from "@/lib/gesture-engine";
+import { getRemoteCatalogStats } from "@/lib/sign-catalog";
 import { getStatusSnapshot, storageMode } from "@/lib/store";
 
 const OFFLINE_THRESHOLD_MS = 15000;
@@ -13,7 +14,10 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const commandId = searchParams.get("command_id");
 
-  const { health, queue, events, commandStatus } = await getStatusSnapshot(commandId);
+  const [{ health, queue, events, commandStatus }, catalogStats] = await Promise.all([
+    getStatusSnapshot(commandId),
+    getRemoteCatalogStats(),
+  ]);
   const now = Date.now();
   const lastSeenMs = health ? now - health.updated_at_ms : null;
   const online = lastSeenMs !== null && lastSeenMs <= OFFLINE_THRESHOLD_MS;
@@ -27,6 +31,7 @@ export async function GET(req: Request) {
     passcode_required: isPasscodeRequired(),
     llm_configured: llmInfo.enabled,
     llm_provider: llmInfo.provider,
+    catalog_stats: catalogStats,
     health,
     queue_length: queue.length,
     command_status: commandStatus,

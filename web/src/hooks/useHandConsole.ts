@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import gesturesLibrary from "@/data/gestures.json";
 import { FINGER_SPECS } from "@/lib/fingers";
-import type { ActivityEvent, DeviceHealth, GestureDef, TranslationAnalysis } from "@/lib/types";
+import type { ActivityEvent, CatalogStats, DeviceHealth, Frame, GestureDef, TranslationAnalysis } from "@/lib/types";
 
 export interface GestureItem {
   gesture_id: string;
@@ -30,6 +30,7 @@ export interface StatusPayload {
   passcode_required: boolean;
   llm_configured?: boolean;
   llm_provider?: string | null;
+  catalog_stats?: CatalogStats;
   health: DeviceHealth | null;
   queue_length: number;
   events: ActivityEvent[];
@@ -128,13 +129,23 @@ export function useHandConsole() {
 
   // Animate a multi-keyframe gesture sequence in the 3D viewport (non-blocking preview)
   const playPreviewSequence = useCallback(
-    (items: { gestureId: string; meaning: string; gloss: string; confidence: number | null; method: string }[]) => {
+    (items: { gestureId: string; meaning: string; gloss: string; confidence: number | null; method: string; frames?: Frame[] }[]) => {
       clearAnimTimers();
       let offset = 0;
 
       for (const item of items) {
         const g = GESTURES_BY_ID.get(item.gestureId);
-        if (!g) continue;
+        const resolvedFrames: Frame[] =
+          item.frames && item.frames.length > 0
+            ? item.frames
+            : g
+              ? g.keyframes.map((kf) => ({
+                  p: poseObjectToArray(kf.pose),
+                  move_ms: kf.move_ms,
+                  hold_ms: kf.hold_ms,
+                }))
+              : [];
+        if (resolvedFrames.length === 0) continue;
 
         const tStart = window.setTimeout(() => {
           setActiveGestureId(item.gestureId);
@@ -145,8 +156,8 @@ export function useHandConsole() {
         }, offset);
         animTimersRef.current.push(tStart);
 
-        for (const kf of g.keyframes) {
-          const targetArr = poseObjectToArray(kf.pose);
+        for (const kf of resolvedFrames) {
+          const targetArr = kf.p;
           const tFrame = window.setTimeout(() => {
             setPreviewPose(targetArr);
             setSliderPose(targetArr);
@@ -190,6 +201,7 @@ export function useHandConsole() {
           intent_label_ar: string;
           gesture_id: string | null;
           reason_ar: string | null;
+          frames?: Frame[];
         }[];
         const performable = signs.filter((s) => Boolean(s.gesture_id));
 
@@ -199,9 +211,10 @@ export function useHandConsole() {
             return {
               gestureId: s.gesture_id!,
               meaning: `${s.intent_label_ar}${g ? ` — ${g.name_en}` : ""}`,
-              gloss: `${s.gesture_id} · ${g?.handshape ?? "Sign sequence"}`,
+              gloss: `${s.gesture_id} · ${g?.handshape ?? "Supabase dynamic sequence"}`,
               confidence: typeof interp?.confidence === "number" ? interp.confidence : 1.0,
               method: (interp?.method ?? "rules").toUpperCase(),
+              frames: s.frames,
             };
           });
           playPreviewSequence(seq);
@@ -268,6 +281,7 @@ export function useHandConsole() {
         if (analysis.sequence_gesture_ids.length > 0) {
           const firstId = analysis.sequence_gesture_ids[0];
           const firstG = GESTURES_BY_ID.get(firstId);
+          const firstSegFrames = analysis.segments.find((s) => (s.gesture_id ?? s.alternative_gesture_id) === firstId)?.frames;
           setActiveGestureId(firstId);
           setCurrentSignMeaning(analysis.summary_ar);
           setCurrentGloss(
@@ -277,7 +291,11 @@ export function useHandConsole() {
                 : ""
             }`
           );
-          if (firstG?.keyframes[0]) {
+          if (firstSegFrames && firstSegFrames.length > 0) {
+            const poseArr = firstSegFrames[0].p;
+            setPreviewPose(poseArr);
+            setSliderPose(poseArr);
+          } else if (firstG?.keyframes[0]) {
             const poseArr = poseObjectToArray(firstG.keyframes[0].pose);
             setPreviewPose(poseArr);
             setSliderPose(poseArr);

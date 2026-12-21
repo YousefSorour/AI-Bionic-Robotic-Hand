@@ -194,6 +194,7 @@ export default function HomePage() {
               gestures={consoleState.status?.gestures ?? []}
               llmConfigured={Boolean(consoleState.status?.llm_configured)}
               llmProvider={consoleState.status?.llm_provider ?? null}
+              catalogStats={consoleState.status?.catalog_stats}
               feedback={consoleState.feedback}
               busy={consoleState.busy}
               isExecuting={isExecuting}
