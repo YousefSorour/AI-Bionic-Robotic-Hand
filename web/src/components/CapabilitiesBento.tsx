@@ -21,17 +21,17 @@ interface CapabilitiesBentoProps {
 }
 
 const PIPELINE_STEPS = [
-  { step: "01", title: "Input Normalization", desc: "Vercel UI, Captive Portal, or Telegram dispatch" },
-  { step: "02", title: "Arabic & English Parser", desc: "Token rules + negation & question safety guard" },
+  { step: "01", title: "Input Normalization", desc: "Web UI (Local / Vercel), Voice, Camera, or Telegram" },
+  { step: "02", title: "Arabic & English Parser", desc: "Rule + LLM parsing (0/50/100%) + safety guard" },
   { step: "03", title: "Kinematic Limiter", desc: "150–5000ms bounds, >=500ms sweep, 5 DoF check" },
-  { step: "04", title: "100 Hz Actuation", desc: "Smoothstep interpolation -> PCA9685 -> MG995R" },
+  { step: "04", title: "100 Hz Actuation", desc: "Smoothstep interpolation -> PCA9685 -> MG995 Copper" },
 ];
 
 const STACK_BADGES = [
   "ESP32-D0WD-V3",
   "PCA9685 16-CH I2C",
-  "5x MG995R",
-  "SoftAP Portal",
+  "5x MG995 Copper",
+  "Open SoftAP Portal",
   "Next.js App Router",
   "Three.js / R3F",
   "Supabase Edge KV",
@@ -186,8 +186,8 @@ export default function CapabilitiesBento({
           </div>
 
           <p className="sub">
-            Dual-path architecture: local LAN HTTP (`http://bionic-hand.local`) or outbound HTTPS polling to Vercel
-            over Wi-Fi or mobile hotspot.
+            Dual-path architecture: local LAN HTTP (<code className="mono">http://bionic-hand.local</code>) or outbound
+            HTTPS polling via Wi-Fi or mobile hotspot.
           </p>
 
           <div className="sdk-badges">

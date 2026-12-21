@@ -27,7 +27,7 @@ The **AI-Powered Bionic Robotic Hand** is an intelligent robotic system designed
 | **Artificial Intelligence** | Bilingual intent recognition, rule normalization, closed-catalogue LLM classification (Gemini / Groq / OpenAI / Anthropic Claude) |
 | **Computer Vision** | `@mediapipe/tasks-vision@1.5.0` `GestureRecognizer` (3D `worldLandmarks` + neural gesture classifier + steady-hold capture) |
 | **Embedded Systems** | ESP32 30-Pin microcontroller (FreeRTOS 100 Hz interpolation loop, watchdog, NVS & Open SoftAP Captive Portal) |
-| **Robotics & Actuation** | 5× MG995 / MG995R hobby servos + PCA9685 16-Channel I2C PWM Driver (`50 Hz`, `0x40`) |
+| **Robotics & Actuation** | 5× MG995 (180°, 10KG, Full Metal Copper) servos + PCA9685 16-Channel I2C PWM Driver (`50 Hz`, `0x40`) |
 | **Web Development** | Next.js 15 App Router, React 19, TypeScript |
 | **3D Visualization** | Three.js, `@react-three/fiber`, `@react-three/drei` (15 articulated phalanges, 60 FPS damped preview) |
 | **Backend Development** | Python FastAPI (`backend/`), `python-telegram-bot` v22 (`telegram_bot/`), safety evaluation harness (`ai_eval/`) |
@@ -69,21 +69,19 @@ Text / Voice / Camera  ──▶  Gesture Identified  ──▶  Finger Position
 
 ## 2. Hardware Components & Wiring
 
-### Bill of Materials (33 Purchased Pieces)
+### Bill of Materials (30 Components)
 
 | No. | Component Name | Specifications | Qty |
 |---:|---|---|---:|
-| 1 | **MG995 Servo Motor** | Tower Pro, 180°, Full Metal Gear | 3 |
-| 2 | **MG995 Servo Motor** | 180°, 10KG, Full Metal Copper | 2 |
-| 3 | **SG90 Micro Servo Motor** | 180° (auxiliary / spares) | 3 |
-| 4 | **ESP32 Development Board** | WiFi & Bluetooth, 30-Pin, CP2102, Type-C USB | 1 |
-| 5 | **Servo Motor Driver** | PCA9685, 16 Channel | 1 |
-| 6 | **Jumper Wires** | 20 cm, Male to Male | 10 |
-| 7 | **Jumper Wires** | 20 cm, Male to Female | 10 |
-| 8 | **LM2596S DC-DC Converter** | 3A Step-Down Module (Buck Converter) | 1 |
-| 9 | **Rechargeable Battery Pack** | 12V, 3S1P, 1800mAh Li-ion | 1 |
-| 10 | **Female DC Power Socket Jack** | Prewired | 1 |
-| | **Total Purchased Components** | | **33 Pieces** |
+| 1 | **MG995 Servo Motor** | 180°, 10KG, Full Metal Copper | 5 |
+| 2 | **ESP32 Development Board** | WiFi & Bluetooth, 30-Pin, CP2102, Type-C USB | 1 |
+| 3 | **PCA9685 Servo Driver** | 16-Channel 12-bit I2C PWM Driver | 1 |
+| 4 | **Jumper Wires** | 20 cm, Male to Male | 10 |
+| 5 | **Jumper Wires** | 20 cm, Male to Female | 10 |
+| 6 | **LM2596S DC-DC Converter** | 3A Step-Down Module (Buck Converter) | 1 |
+| 7 | **Rechargeable Battery Pack** | 12V, 3S1P, 1800mAh Li-ion | 1 |
+| 8 | **Female DC Power Socket Jack** | Prewired | 1 |
+| | **Total Purchased Components** | | **30 Pieces** |
 
 ### Pinout & Calibrated Right-Hand Channel Mapping
 - **ESP32 ↔ PCA9685 I2C (`0x40`, 50 Hz):**
@@ -98,10 +96,10 @@ Derived from tested Arduino Uno calibration (`SERVOMIN = 120`, `SERVOMAX = 600` 
 | Right-Hand Order | Finger | Arabic | PCA9685 Channel | Open (`0%`) | Closed (`100%`) |
 |---:|---|---|---|---:|---:|
 | `0` | Thumb | الإبهام | `CH0` | `180°` | `50°` |
-| `1` | Index | السبابة | `CH4` | `180°` | `40°` |
-| `2` | Middle | الوسطى | `CH3` | `180°` | `55°` |
-| `3` | Ring | البنصر | `CH2` | `170°` | `30°` |
-| `4` | Little | الخنصر | `CH1` | `180°` | `70°` |
+| `1` | Index | السبابة | `CH1` | `180°` | `70°` |
+| `2` | Middle | الوسطى | `CH2` | `170°` | `30°` |
+| `3` | Ring | البنصر | `CH3` | `180°` | `55°` |
+| `4` | Pinky | الخنصر | `CH4` | `180°` | `40°` |
 
 ---
 

@@ -78,24 +78,23 @@ struct ActuatorConfig {
   uint8_t  closed_angle; // calibrated closed angle (0..180) from Arduino Uno calibration
 };
 
-// Servos: 5 x TowerPro MG995R (metal gear, ~10 kg.cm).
-// Logical actuator index stays [0:thumb, 1:index, 2:middle, 3:ring, 4:little] to match
-// gestures.json & Vercel API, while PCA9685 channel order is wired physically as:
+// Servos: 5 x MG995 (180 deg, 10KG, Full Metal Copper).
+// Logical index & physical PCA9685 channels are mapped 1:1 in right-hand order:
 //   CH0 -> openAngles[0]=180, closedAngles[0]=50 (Thumb  / الإبهام)
-//   CH1 -> openAngles[1]=180, closedAngles[1]=70 (Little / الخنصر)
-//   CH2 -> openAngles[2]=170, closedAngles[2]=30 (Ring   / البنصر)
-//   CH3 -> openAngles[3]=180, closedAngles[3]=55 (Middle / الوسطى)
-//   CH4 -> openAngles[4]=180, closedAngles[4]=40 (Index  / السبابة)
+//   CH1 -> openAngles[1]=180, closedAngles[1]=70 (Index  / السبابة)
+//   CH2 -> openAngles[2]=170, closedAngles[2]=30 (Middle / الوسطى)
+//   CH3 -> openAngles[3]=180, closedAngles[3]=55 (Ring   / البنصر)
+//   CH4 -> openAngles[4]=180, closedAngles[4]=40 (Pinky  / الخنصر)
 static const uint8_t CALIBRATED_OPEN_ANGLES_CH[ACTUATOR_COUNT]   = {180, 180, 170, 180, 180};
 static const uint8_t CALIBRATED_CLOSED_ANGLES_CH[ACTUATOR_COUNT] = {50, 70, 30, 55, 40};
 
 static const ActuatorConfig ACTUATORS[ACTUATOR_COUNT] = {
   // name     out  open_us          closed_us         min_us max_us open_deg closed_deg
   {"thumb",   0,   ANGLE_TO_US(180), ANGLE_TO_US(50),  500,   3000,  180,     50},
-  {"index",   4,   ANGLE_TO_US(180), ANGLE_TO_US(40),  500,   3000,  180,     40},
-  {"middle",  3,   ANGLE_TO_US(180), ANGLE_TO_US(55),  500,   3000,  180,     55},
-  {"ring",    2,   ANGLE_TO_US(170), ANGLE_TO_US(30),  500,   3000,  170,     30},
-  {"little",  1,   ANGLE_TO_US(180), ANGLE_TO_US(70),  500,   3000,  180,     70},
+  {"index",   1,   ANGLE_TO_US(180), ANGLE_TO_US(70),  500,   3000,  180,     70},
+  {"middle",  2,   ANGLE_TO_US(170), ANGLE_TO_US(30),  500,   3000,  170,     30},
+  {"ring",    3,   ANGLE_TO_US(180), ANGLE_TO_US(55),  500,   3000,  180,     55},
+  {"little",  4,   ANGLE_TO_US(180), ANGLE_TO_US(40),  500,   3000,  180,     40},
 };
 
 // Enabled (1) with calibrated Arduino Uno endpoints (SERVOMIN 120 .. SERVOMAX 600).

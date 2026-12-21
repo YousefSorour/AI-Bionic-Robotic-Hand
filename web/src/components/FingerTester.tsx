@@ -41,8 +41,8 @@ export default function FingerTester({
           </span>
           <h2>Per-Finger Actuation &amp; Joint Angles</h2>
           <p className="sub">
-            Right-hand anatomical order (Thumb → Index → Middle → Ring → Little) mapped to physical PCA9685 channels
-            (CH0 · CH4 · CH3 · CH2 · CH1) with calibrated endpoints.
+            Right-hand anatomical order (Thumb → Index → Middle → Ring → Pinky) mapped 1:1 to PCA9685 channels
+            (CH0 · CH1 · CH2 · CH3 · CH4) with calibrated endpoints.
           </p>
         </div>
 

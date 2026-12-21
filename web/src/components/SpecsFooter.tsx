@@ -30,9 +30,7 @@ const PROJECT_OBJECTIVES = [
 ] as const;
 
 const BOM_PARTS = [
-  { item: "MG995 Servo Motor (Tower Pro, 180°, Full Metal Gear)", qty: 3 },
-  { item: "MG995 Servo Motor (180°, 10KG, Full Metal Copper)", qty: 2 },
-  { item: "SG90 Micro Servo Motor (180°)", qty: 3 },
+  { item: "MG995 Servo Motor (180°, 10KG, Full Metal Copper)", qty: 5 },
   { item: "ESP32 Dev Board (WiFi & BT, 30-Pin, CP2102, Type-C USB)", qty: 1 },
   { item: "PCA9685 16-Channel Servo Driver", qty: 1 },
   { item: "Jumper Wires (20 cm, Male-to-Male & Male-to-Female)", qty: 20 },
@@ -61,7 +59,7 @@ export default function SpecsFooter() {
                 </tr>
                 <tr>
                   <td>Actuators &amp; Channels</td>
-                  <td className="mono">5x MG995R (CH0:Thumb, CH1:Little, CH2:Ring, CH3:Middle, CH4:Index)</td>
+                  <td className="mono">5x MG995 Copper (CH0:Thumb, CH1:Index, CH2:Middle, CH3:Ring, CH4:Pinky)</td>
                 </tr>
                 <tr>
                   <td>Servo Stroke</td>
@@ -124,7 +122,7 @@ export default function SpecsFooter() {
               <Users size={15} strokeWidth={1.5} />
               <span>Project Report // Overview, Objectives, Operation, BOM &amp; Team</span>
             </h3>
-            <span className="mono badge-soft">33 HARDWARE COMPONENTS · 10 MEMBERS</span>
+            <span className="mono badge-soft">30 HARDWARE COMPONENTS · 10 MEMBERS</span>
           </div>
 
           <div className="about-grid">
@@ -152,7 +150,7 @@ export default function SpecsFooter() {
             </div>
 
             <div className="about-block">
-              <h4 className="mono">BILL OF MATERIALS (33 PIECES TOTAL)</h4>
+              <h4 className="mono">BILL OF MATERIALS (30 PIECES TOTAL)</h4>
               <ul className="about-list">
                 {BOM_PARTS.map((p) => (
                   <li key={p.item}>
@@ -172,8 +170,8 @@ export default function SpecsFooter() {
                 </li>
                 <li>
                   <strong>Finger Order:</strong> <code className="mono">CH0</code> Thumb ·{" "}
-                  <code className="mono">CH4</code> Index · <code className="mono">CH3</code> Middle ·{" "}
-                  <code className="mono">CH2</code> Ring · <code className="mono">CH1</code> Little.
+                  <code className="mono">CH1</code> Index · <code className="mono">CH2</code> Middle ·{" "}
+                  <code className="mono">CH3</code> Ring · <code className="mono">CH4</code> Pinky.
                 </li>
                 <li>
                   <strong>Technologies:</strong> Next.js, React Three Fiber, MediaPipe, Python FastAPI, ESP32, PCA9685.
