@@ -1,6 +1,7 @@
 #include "serial_console.h"
 
 #include <Arduino.h>
+#include <Wire.h>
 
 #include "cloud_client.h"
 #include "hand_controller.h"
@@ -23,6 +24,7 @@ void printHelp() {
       "  pose <t> <i> <m> <r> <l>  slow test move to percents (0-100), then back to rest\n"
       "  stop                 emergency stop\n"
       "  reset                clear emergency stop / error\n"
+      "  i2cscan              scan safe GPIOs for pull-ups & PCA9685 SDA/SCL pins\n"
       "  wifi                 show Wi-Fi / portal / cloud URL status\n"
       "  wifi portal          open the Wi-Fi Captive Portal (BionicHand-Setup)\n"
       "  wifi clear           erase saved Wi-Fi credentials and open portal\n"
@@ -39,12 +41,66 @@ void printStatus() {
                 wifi_manager::rssi(), s.last_error);
 }
 
+void runI2cScan() {
+  if (hand.snapshot().state == DeviceState::Executing) {
+    Serial.println("refused: hand executing");
+    return;
+  }
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+  static const uint8_t pins[] = {0, 1, 3, 4, 5, 6, 7, 10};
+#else
+  static const uint8_t pins[] = {4, 5, 13, 14, 15, 16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33};
+#endif
+  const size_t n = sizeof(pins) / sizeof(pins[0]);
+
+  Wire.end();
+  Serial.print("[i2cscan] pull-ups detected (HIGH with INPUT_PULLDOWN): ");
+  uint8_t pullCount = 0;
+  for (size_t i = 0; i < n; i++) {
+    pinMode(pins[i], INPUT_PULLDOWN);
+    delay(2);
+    if (digitalRead(pins[i]) == HIGH) {
+      Serial.printf("%sGPIO %u", pullCount ? ", " : "", pins[i]);
+      pullCount++;
+    }
+    pinMode(pins[i], INPUT);
+  }
+  if (!pullCount) Serial.print("NONE");
+  Serial.println();
+
+  Serial.println("[i2cscan] scanning all safe (SDA, SCL) pairs for 0x40 / 0x70...");
+  uint16_t found = 0;
+  for (size_t si = 0; si < n; si++) {
+    for (size_t ci = 0; ci < n; ci++) {
+      if (si == ci) continue;
+      const uint8_t sda = pins[si];
+      const uint8_t scl = pins[ci];
+      Wire.begin(sda, scl);
+      Wire.setTimeOut(15);
+      for (uint8_t addr : {uint8_t(PCA9685_I2C_ADDR), uint8_t(0x70)}) {
+        Wire.beginTransmission(addr);
+        if (Wire.endTransmission() == 0) {
+          Serial.printf("[i2cscan] FOUND 0x%02X on SDA=GPIO %u, SCL=GPIO %u\n", addr, sda, scl);
+          found++;
+        }
+      }
+      Wire.end();
+      yield();
+    }
+  }
+  if (!found) {
+    Serial.println("[i2cscan] no I2C device responded at 0x40 or 0x70 on any safe GPIO pair.");
+  }
+  Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+}
+
 void execute(char* cmd) {
   const char* error = "";
   char* tok = strtok(cmd, " ");
   if (!tok) return;
   if (!strcmp(tok, "help")) return printHelp();
   if (!strcmp(tok, "status")) return printStatus();
+  if (!strcmp(tok, "i2cscan")) return runI2cScan();
   if (!strcmp(tok, "stop")) return hand.emergencyStop("serial");
   if (!strcmp(tok, "reset")) {
     Serial.println(hand.reset() ? "ok" : "reset failed: driver not found");
