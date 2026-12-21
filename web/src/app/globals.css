@@ -1340,6 +1340,40 @@ input:focus {
   background: var(--surface-hover);
 }
 
+.team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.team-member {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-bright);
+}
+
+.team-idx {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: var(--radius);
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--cyan);
+  font-size: 10px;
+  font-weight: 600;
+}
+
 /* ---------------- Voice, Sequence Builder & Camera Vision ---------------- */
 .btn-mic-live {
   border-color: var(--red) !important;
