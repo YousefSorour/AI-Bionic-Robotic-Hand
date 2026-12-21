@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import gesturesLibrary from "@/data/gestures.json";
-import { FINGER_SPECS, flexionToDegrees } from "@/lib/fingers";
+import { FINGER_SPECS } from "@/lib/fingers";
 import type { ActivityEvent, DeviceHealth, GestureDef } from "@/lib/types";
 
 export interface GestureItem {
@@ -440,15 +440,14 @@ export function useHandConsole() {
 
       const target = isolate ? [...REST_POSE] : [...sliderPose];
       target[fingerIndex] = clampedPct;
-      const targetDeg = flexionToDegrees(clampedPct, fingerIndex);
 
       clearAnimTimers();
       setSliderPose(target);
       setPreviewPose(target);
       setActiveGestureId(`TEST_${finger.key.toUpperCase()}`);
-      setCurrentSignMeaning(`${finger.name} (${finger.nameAr}) — ${targetDeg}°`);
+      setCurrentSignMeaning(`${finger.name} (${finger.nameAr}) — ${clampedPct}%`);
       setCurrentGloss(
-        `${finger.channel} · ${clampedPct}% flex (${targetDeg}°)${isolate ? " · Isolated" : " · Combined"}`
+        `${finger.channel} · ${clampedPct}% flex${isolate ? " · Isolated" : " · Combined"}`
       );
       setConfidence(null);
       setMethodLabel("FINGER TEST");
@@ -463,7 +462,7 @@ export function useHandConsole() {
       }
 
       setBusy(true);
-      setFeedback(`Testing ${finger.name} (${finger.channel}) -> ${clampedPct}% (${targetDeg}°)...`);
+      setFeedback(`Testing ${finger.name} (${finger.channel}) -> ${clampedPct}%...`);
       try {
         const res = await fetch("/api/v1/pose", {
           method: "POST",
@@ -473,12 +472,12 @@ export function useHandConsole() {
         const data = await res.json();
         setFeedback(
           data.execution?.ok
-            ? `Queued ${finger.name} (${finger.channel}) -> ${targetDeg}° on ESP32`
-            : `3D Preview (${finger.name} ${targetDeg}°) · Hardware: ${data.execution?.detail || data.error || "offline"}`
+            ? `Queued ${finger.name} (${finger.channel}) -> ${clampedPct}% on ESP32`
+            : `3D Preview (${finger.name} ${clampedPct}%) · Hardware: ${data.execution?.detail || data.error || "offline"}`
         );
         refresh();
       } catch {
-        setFeedback(`3D Preview (${finger.name} ${targetDeg}°) · Network unreachable`);
+        setFeedback(`3D Preview (${finger.name} ${clampedPct}%) · Network unreachable`);
       } finally {
         setBusy(false);
       }
@@ -500,7 +499,7 @@ export function useHandConsole() {
     setPreviewPose(REST_POSE);
     setActiveGestureId("OPEN_HAND");
     setCurrentSignMeaning("Open Hand / Rest");
-    setCurrentGloss("OPEN_HAND · Calibrated 0% extended (180°/170°)");
+    setCurrentGloss("OPEN_HAND · 0% extended (Rest)");
     setConfidence(1.0);
     setMethodLabel("RESET");
     setFeedback("Resetting pose & clearing e-stop...");

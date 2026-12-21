@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Play, SlidersHorizontal } from "lucide-react";
-import { FINGER_SPECS, flexionToDegrees } from "@/lib/fingers";
+import { FINGER_SPECS } from "@/lib/fingers";
 
 interface FingerTesterProps {
   activePose: number[];
@@ -39,10 +39,10 @@ export default function FingerTester({
             <SlidersHorizontal size={12} strokeWidth={1.5} />
             <span>TELEMETRY // INDIVIDUAL CHANNEL TESTBENCH</span>
           </span>
-          <h2>Per-Finger Actuation &amp; Joint Angles</h2>
+          <h2>Per-Finger Actuation &amp; Flexion Control</h2>
           <p className="sub">
             Right-hand anatomical order (Thumb → Index → Middle → Ring → Pinky) mapped 1:1 to PCA9685 channels
-            (CH0 · CH1 · CH2 · CH3 · CH4) with calibrated endpoints.
+            (CH0 · CH1 · CH2 · CH3 · CH4) using discrete flexion percentages (0% open · 50% half · 100% closed).
           </p>
         </div>
 
@@ -70,10 +70,9 @@ export default function FingerTester({
       <div className="finger-test-grid">
         {FINGER_SPECS.map((f) => {
           const livePct = Math.round(activePose[f.index] ?? 0);
-          const liveDeg = flexionToDegrees(livePct, f.index);
           const targetPct = Math.round(sliderPose[f.index] ?? 0);
-          const targetDeg = flexionToDegrees(targetPct, f.index);
-          const midDeg = flexionToDegrees(50, f.index);
+          const stateLabel =
+            livePct === 0 ? "OPEN" : livePct === 100 ? "CLOSED" : livePct === 50 ? "HALF" : "FLEX";
 
           return (
             <article key={f.key} className="finger-card">
@@ -92,8 +91,8 @@ export default function FingerTester({
 
               <div className="finger-meter">
                 <div className="finger-readout mono">
-                  <span className="finger-deg">{liveDeg}°</span>
-                  <span className="muted-text">{livePct}% FLEX</span>
+                  <span className="finger-deg">{livePct}%</span>
+                  <span className="muted-text">{stateLabel}</span>
                 </div>
                 <div className="finger-bar-track" aria-hidden="true">
                   <div className="finger-bar-fill" style={{ width: `${livePct}%` }} />
@@ -106,7 +105,7 @@ export default function FingerTester({
                   min={0}
                   max={100}
                   value={targetPct}
-                  aria-label={`${f.name} target angle slider`}
+                  aria-label={`${f.name} target flexion percentage slider`}
                   onChange={(e) => {
                     const nextVal = Number(e.target.value);
                     const next = isolate ? [0, 0, 0, 0, 0] : [...sliderPose];
@@ -120,7 +119,7 @@ export default function FingerTester({
                   disabled={busy}
                   onClick={() => onTestFinger(f.index, targetPct, { isolate })}
                 >
-                  Set {targetDeg}°
+                  Set {targetPct}%
                 </button>
               </div>
 
@@ -131,7 +130,7 @@ export default function FingerTester({
                   disabled={busy}
                   onClick={() => onTestFinger(f.index, 0, { isolate })}
                 >
-                  Open {f.openAngle}°
+                  Open 0%
                 </button>
                 <button
                   type="button"
@@ -139,7 +138,7 @@ export default function FingerTester({
                   disabled={busy}
                   onClick={() => onTestFinger(f.index, 50, { isolate })}
                 >
-                  Half {midDeg}°
+                  Half 50%
                 </button>
                 <button
                   type="button"
@@ -147,7 +146,7 @@ export default function FingerTester({
                   disabled={busy}
                   onClick={() => onTestFinger(f.index, 100, { isolate })}
                 >
-                  Close {f.closedAngle}°
+                  Close 100%
                 </button>
                 <button
                   type="button"

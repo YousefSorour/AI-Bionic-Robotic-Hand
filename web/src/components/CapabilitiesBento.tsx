@@ -1,7 +1,7 @@
 "use client";
 
 import { Activity, Cpu, Terminal } from "lucide-react";
-import { FINGER_SPECS, flexionToDegrees } from "@/lib/fingers";
+import { FINGER_SPECS } from "@/lib/fingers";
 import type { ActivityEvent, DeviceHealth } from "@/lib/types";
 
 interface CapabilitiesBentoProps {
@@ -70,7 +70,6 @@ export default function CapabilitiesBento({
           <div className="telemetry-list">
             {FINGER_SPECS.map((f) => {
               const pct = Math.round(activePose[f.index] ?? 0);
-              const deg = flexionToDegrees(pct, f.index);
               return (
                 <div key={f.key} className="telemetry-item">
                   <div className="telemetry-label">
@@ -91,7 +90,6 @@ export default function CapabilitiesBento({
                   />
                   <div className="telemetry-val mono">
                     <span>{pct}%</span>
-                    <span className="muted-text">{deg}°</span>
                   </div>
                 </div>
               );
@@ -100,13 +98,13 @@ export default function CapabilitiesBento({
 
           <div className="preset-quick-row">
             <button type="button" className="btn-ghost sm" onClick={() => onSendPose([0, 0, 0, 0, 0])}>
-              0% Open (180°/170°)
+              0% Open
             </button>
             <button type="button" className="btn-ghost sm" onClick={() => onSendPose([50, 50, 50, 50, 50])}>
               50% Half
             </button>
             <button type="button" className="btn-ghost sm" onClick={() => onSendPose([100, 100, 100, 100, 100])}>
-              100% Fist (30°–70°)
+              100% Fist
             </button>
           </div>
 
