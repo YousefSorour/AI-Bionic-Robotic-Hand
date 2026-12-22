@@ -95,11 +95,11 @@ Derived from tested Arduino Uno calibration (`SERVOMIN = 120`, `SERVOMAX = 600` 
 
 | Right-Hand Order | Finger | Arabic | PCA9685 Channel | Open (`0%`) | Closed (`100%`) |
 |---:|---|---|---|---:|---:|
-| `0` | Thumb | الإبهام | `CH4` | `180°` | `50°` |
+| `0` | Thumb | الإبهام | `CH2` | `180°` | `50°` |
 | `1` | Index | السبابة | `CH1` | `180°` | `70°` |
-| `2` | Middle | الوسطى | `CH0` | `170°` | `30°` |
-| `3` | Ring | البنصر | `CH2` | `180°` | `55°` |
-| `4` | Pinky | الخنصر | `CH3` | `180°` | `40°` |
+| `2` | Middle | الوسطى | `CH3` | `170°` | `30°` |
+| `3` | Ring | البنصر | `CH4` | `180°` | `55°` |
+| `4` | Pinky | الخنصر | `CH0` | `180°` | `40°` |
 
 ---
 

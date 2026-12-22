@@ -63,7 +63,7 @@ export default function FingerTester({
           <h2>Per-Finger Actuation &amp; Flexion Control</h2>
           <p className="sub">
             Right-hand anatomical order (Thumb → Index → Middle → Ring → Pinky) mapped to PCA9685 channels
-            (CH4 · CH1 · CH0 · CH2 · CH3) using discrete flexion percentages (0% open · 50% half · 100% closed).
+            (CH2 · CH1 · CH3 · CH4 · CH0) using discrete flexion percentages (0% open · 50% half · 100% closed).
           </p>
         </div>
 

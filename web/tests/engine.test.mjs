@@ -12,7 +12,7 @@ test("web gestures.json stays in sync with gesture_library/gestures.json", () =>
 
 test("actuators & FINGER_SPECS strictly follow right-hand order [thumb, index, middle, ring, little]", () => {
   const expectedKeys = ["thumb", "index", "middle", "ring", "little"];
-  const expectedChannels = ["CH4", "CH1", "CH0", "CH2", "CH3"];
+  const expectedChannels = ["CH2", "CH1", "CH3", "CH4", "CH0"];
 
   assert.deepEqual(
     FINGER_SPECS.map((f) => f.key),
