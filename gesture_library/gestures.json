@@ -4,11 +4,11 @@
   "notice": "Right-hand 5-DoF candidate vocabulary. NO entry in this file has been linguistically validated unless marked verified with an authoritative ESL source. Poses are in flexion percent (0 = fully open/extended, 100 = fully closed/flexed); firmware maps percent to calibrated PCA9685 endpoints.",
 
   "actuators": [
-    { "key": "thumb",  "description": "Servo 0 (PCA9685 CH0) - thumb flexion, MG995 Copper (180 open -> 50 closed)" },
+    { "key": "thumb",  "description": "Servo 4 (PCA9685 CH4) - thumb flexion, MG995 Copper (180 open -> 50 closed)" },
     { "key": "index",  "description": "Servo 1 (PCA9685 CH1) - index finger flexion, MG995 Copper (180 open -> 70 closed)" },
-    { "key": "middle", "description": "Servo 2 (PCA9685 CH2) - middle finger flexion, MG995 Copper (170 open -> 30 closed)" },
-    { "key": "ring",   "description": "Servo 3 (PCA9685 CH3) - ring finger flexion, MG995 Copper (180 open -> 55 closed)" },
-    { "key": "little", "description": "Servo 4 (PCA9685 CH4) - pinky finger flexion, MG995 Copper (180 open -> 40 closed)" }
+    { "key": "middle", "description": "Servo 0 (PCA9685 CH0) - middle finger flexion, MG995 Copper (170 open -> 30 closed)" },
+    { "key": "ring",   "description": "Servo 2 (PCA9685 CH2) - ring finger flexion, MG995 Copper (180 open -> 55 closed)" },
+    { "key": "little", "description": "Servo 3 (PCA9685 CH3) - pinky finger flexion, MG995 Copper (180 open -> 40 closed)" }
   ],
 
   "rest_pose": { "thumb": 0, "index": 0, "middle": 0, "ring": 0, "little": 0 },

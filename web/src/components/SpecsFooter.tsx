@@ -59,7 +59,7 @@ export default function SpecsFooter() {
                 </tr>
                 <tr>
                   <td>Actuators &amp; Channels</td>
-                  <td className="mono">5x MG995 Copper (CH0:Thumb, CH1:Index, CH2:Middle, CH3:Ring, CH4:Pinky)</td>
+                  <td className="mono">5x MG995 Copper (CH4:Thumb, CH1:Index, CH0:Middle, CH2:Ring, CH3:Pinky)</td>
                 </tr>
                 <tr>
                   <td>Servo Stroke</td>
@@ -169,9 +169,9 @@ export default function SpecsFooter() {
                   <code className="mono">3.3V</code> VCC).
                 </li>
                 <li>
-                  <strong>Finger Order:</strong> <code className="mono">CH0</code> Thumb ·{" "}
-                  <code className="mono">CH1</code> Index · <code className="mono">CH2</code> Middle ·{" "}
-                  <code className="mono">CH3</code> Ring · <code className="mono">CH4</code> Pinky.
+                  <strong>Finger Order:</strong> <code className="mono">CH4</code> Thumb ·{" "}
+                  <code className="mono">CH1</code> Index · <code className="mono">CH0</code> Middle ·{" "}
+                  <code className="mono">CH2</code> Ring · <code className="mono">CH3</code> Pinky.
                 </li>
                 <li>
                   <strong>Technologies:</strong> Next.js, React Three Fiber, MediaPipe, Python FastAPI, ESP32, PCA9685.
