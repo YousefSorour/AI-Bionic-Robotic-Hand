@@ -222,38 +222,35 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* Section 3: Vision Camera Tracking, Per-Finger Testbench & Telemetry Bento */}
+        {/* Section 2: Vision Camera Tracking & Steady-Hold Capture */}
         <CameraSignTracker
           gestures={consoleState.status?.gestures ?? []}
           online={online}
+          feedback={consoleState.feedback}
           onCameraPose={consoleState.applyCameraPose}
         />
 
+        {/* Section 3: Merged Per-Finger Actuation, Flexion Control & Timing */}
         <FingerTester
           activePose={consoleState.activePose}
           sliderPose={consoleState.sliderPose}
+          moveMs={consoleState.moveMs}
+          holdMs={consoleState.holdMs}
           busy={consoleState.busy}
           online={online}
+          isExecuting={isExecuting}
           feedback={consoleState.feedback}
+          onMoveMsChange={consoleState.setMoveMs}
+          onHoldMsChange={consoleState.setHoldMs}
           onSliderChange={consoleState.updateSliderLocal}
           onSendPose={consoleState.sendPose}
           onTestFinger={consoleState.testSingleFinger}
         />
 
         <CapabilitiesBento
-          activePose={consoleState.activePose}
-          sliderPose={consoleState.sliderPose}
-          moveMs={consoleState.moveMs}
-          holdMs={consoleState.holdMs}
-          onMoveMsChange={consoleState.setMoveMs}
-          onHoldMsChange={consoleState.setHoldMs}
-          onSliderChange={consoleState.updateSliderLocal}
-          onSendPose={consoleState.sendPose}
           events={consoleState.status?.events ?? []}
           health={health}
-          online={online}
           storage={consoleState.status?.storage ?? "memory"}
-          busy={consoleState.busy}
         />
 
         <SpecsFooter />

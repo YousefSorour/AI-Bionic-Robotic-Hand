@@ -48,6 +48,18 @@ function poseObjectToArray(pose: Record<string, number>): number[] {
   return ACTUATOR_KEYS.map((k) => pose[k] ?? 0);
 }
 
+function sanitizeMoveMs(requested: number, targetPose: number[]): number {
+  const maxPct = targetPose.reduce((mx, v) => Math.max(mx, Math.abs(v)), 0);
+  const speedMin = Math.max(500, Math.ceil((maxPct * 500) / 100));
+  const raw = Number.isFinite(requested) ? Math.round(requested) : 700;
+  return Math.max(speedMin, Math.min(5000, raw));
+}
+
+function sanitizeHoldMs(requested: number): number {
+  const raw = Number.isFinite(requested) ? Math.round(requested) : 1200;
+  return Math.max(0, Math.min(5000, raw));
+}
+
 export function useHandConsole() {
   const [status, setStatus] = useState<StatusPayload | null>(null);
   const [passcode, setPasscode] = useState("");
@@ -57,8 +69,8 @@ export function useHandConsole() {
   // Manual sliders + 3D preview state
   const [sliderPose, setSliderPose] = useState<number[]>(REST_POSE);
   const [previewPose, setPreviewPose] = useState<number[]>(REST_POSE);
-  const [moveMs, setMoveMs] = useState(800);
-  const [holdMs, setHoldMs] = useState(2000);
+  const [moveMs, setMoveMs] = useState(700);
+  const [holdMs, setHoldMs] = useState(1200);
 
   // Active sign readout for the Sign Meaning Display Box
   const [activeGestureId, setActiveGestureId] = useState<string>("OPEN_HAND");
@@ -374,23 +386,34 @@ export function useHandConsole() {
 
   const sendPose = useCallback(
     async (overridePose?: number[]) => {
-      const target = overridePose ?? sliderPose;
+      const target = (overridePose ?? sliderPose).slice(0, 5).map((v) => Math.max(0, Math.min(100, Math.round(v))));
+      while (target.length < 5) target.push(0);
+      const effectiveMoveMs = sanitizeMoveMs(moveMs, target);
+      const effectiveHoldMs = sanitizeHoldMs(holdMs);
+
       updateSliderLocal(target);
+      const tReturn = window.setTimeout(() => {
+        setPreviewPose(REST_POSE);
+      }, effectiveMoveMs + effectiveHoldMs);
+      animTimersRef.current.push(tReturn);
+
       setBusy(true);
-      setFeedback(`Sending pose [${target.join(", ")}]...`);
+      setFeedback(`Sending pose [${target.join(", ")}] to ESP32...`);
       try {
         const res = await fetch("/api/v1/pose", {
           method: "POST",
           headers,
-          body: JSON.stringify({ p: target, move_ms: moveMs, hold_ms: holdMs }),
+          body: JSON.stringify({ p: target, move_ms: effectiveMoveMs, hold_ms: effectiveHoldMs }),
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         setFeedback(
-          data.execution?.ok
-            ? `Queued pose [${target.join(", ")}] on ESP32`
-            : `3D Preview active · Hardware: ${data.execution?.detail || data.error || "offline"}`
+          res.ok && data.execution?.ok
+            ? `Queued pose [${target.join(", ")}]% on ESP32`
+            : `3D Preview active · Hardware: ${data.execution?.detail || data.error || res.statusText || "offline"}`
         );
         refresh();
+      } catch {
+        setFeedback(`3D Preview active · Network unreachable`);
       } finally {
         setBusy(false);
       }
@@ -461,7 +484,7 @@ export function useHandConsole() {
       detected?: { gestureId: string; nameAr: string; nameEn: string; handshape: string; confidence: number } | null,
       syncToHardware = false,
       forceSend = false
-    ) => {
+    ): Promise<{ ok: boolean; status?: string; detail?: string }> => {
       const clamped = pose.slice(0, 5).map((v) => Math.max(0, Math.min(100, Math.round(v))));
       while (clamped.length < 5) clamped.push(0);
 
@@ -483,10 +506,20 @@ export function useHandConsole() {
         setMethodLabel("CAMERA");
       }
 
-      if (!syncToHardware || camSyncInFlightRef.current) return;
+      if (!syncToHardware) return { ok: false, status: "preview_only" };
+      if (camSyncInFlightRef.current) return { ok: false, status: "busy", detail: "Previous camera dispatch in progress." };
       const now = Date.now();
       const maxDelta = clamped.reduce((mx, v, idx) => Math.max(mx, Math.abs(v - (lastCamPoseRef.current[idx] ?? 0))), 0);
-      if (!forceSend && (now - lastCamSyncAtRef.current < 1000 || maxDelta < 20)) return;
+      if (!forceSend && (now - lastCamSyncAtRef.current < 800 || maxDelta < 20)) {
+        return { ok: false, status: "throttled" };
+      }
+
+      const camMoveMs = sanitizeMoveMs(600, clamped);
+      const camHoldMs = 1000;
+      const tReturn = window.setTimeout(() => {
+        setPreviewPose(REST_POSE);
+      }, camMoveMs + camHoldMs);
+      animTimersRef.current.push(tReturn);
 
       lastCamSyncAtRef.current = now;
       lastCamPoseRef.current = clamped;
@@ -495,23 +528,30 @@ export function useHandConsole() {
         const res = await fetch("/api/v1/pose", {
           method: "POST",
           headers,
-          body: JSON.stringify({ p: clamped, move_ms: 700, hold_ms: 2000 }),
+          body: JSON.stringify({ p: clamped, move_ms: camMoveMs, hold_ms: camHoldMs }),
         });
         const data = await res.json().catch(() => null);
-        if (data?.execution?.ok) {
+        if (res.ok && data?.execution?.ok) {
           setFeedback(
             detected
-              ? `Camera captured ${detected.gestureId} [${clamped.join(", ")}] -> ESP32`
-              : `Camera captured [${clamped.join(", ")}] -> ESP32`
+              ? `Camera queued ${detected.gestureId} [${clamped.join(", ")}]% on ESP32`
+              : `Camera queued [${clamped.join(", ")}]% on ESP32`
           );
+          refresh();
+          return { ok: true, status: "queued" };
         }
+        const detail = data?.execution?.detail || data?.error || res.statusText || "Hardware unavailable";
+        setFeedback(`Camera 3D preview · Hardware: ${detail}`);
+        refresh();
+        return { ok: false, status: data?.execution?.status ?? "failed", detail };
       } catch {
-        // Ignore transient camera send failures
+        setFeedback("Camera 3D preview · Network unreachable");
+        return { ok: false, status: "network_error", detail: "Network unreachable" };
       } finally {
         camSyncInFlightRef.current = false;
       }
     },
-    [clearAnimTimers, headers]
+    [clearAnimTimers, headers, refresh]
   );
 
   const testSingleFinger = useCallback(
@@ -525,11 +565,12 @@ export function useHandConsole() {
       const clampedPct = Math.max(0, Math.min(100, Math.round(percent)));
       const isolate = options?.isolate ?? true;
       const autoReturn = options?.autoReturn ?? false;
-      const effectiveMoveMs = Math.max(500, Math.min(5000, Math.round(options?.moveMsOverride ?? moveMs)));
-      const effectiveHoldMs = Math.max(0, Math.min(5000, Math.round(options?.holdMsOverride ?? holdMs)));
 
-      const target = isolate ? [...REST_POSE] : [...sliderPose];
+      const target = isolate ? [...REST_POSE] : sliderPose.map((v) => Math.max(0, Math.min(100, Math.round(v))));
       target[fingerIndex] = clampedPct;
+
+      const effectiveMoveMs = sanitizeMoveMs(options?.moveMsOverride ?? moveMs, target);
+      const effectiveHoldMs = sanitizeHoldMs(options?.holdMsOverride ?? holdMs);
 
       clearAnimTimers();
       setSliderPose(target);
@@ -552,16 +593,16 @@ export function useHandConsole() {
       }
 
       setBusy(true);
-      setFeedback(`Testing ${finger.name} (${finger.channel}) -> ${clampedPct}%...`);
+      setFeedback(`Sending ${finger.name} (${finger.channel}) -> ${clampedPct}% to ESP32...`);
       try {
         const res = await fetch("/api/v1/pose", {
           method: "POST",
           headers,
           body: JSON.stringify({ p: target, move_ms: effectiveMoveMs, hold_ms: effectiveHoldMs }),
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         setFeedback(
-          data.execution?.ok
+          res.ok && data.execution?.ok
             ? `Queued ${finger.name} (${finger.channel}) -> ${clampedPct}% on ESP32`
             : `3D Preview (${finger.name} ${clampedPct}%) · Hardware: ${data.execution?.detail || data.error || "offline"}`
         );

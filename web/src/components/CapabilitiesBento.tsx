@@ -1,23 +1,13 @@
 "use client";
 
-import { Activity, Cpu, Terminal } from "lucide-react";
+import { Cable, Cpu, Terminal } from "lucide-react";
 import { FINGER_SPECS } from "@/lib/fingers";
 import type { ActivityEvent, DeviceHealth } from "@/lib/types";
 
 interface CapabilitiesBentoProps {
-  activePose: number[];
-  sliderPose: number[];
-  moveMs: number;
-  holdMs: number;
-  onMoveMsChange: (v: number) => void;
-  onHoldMsChange: (v: number) => void;
-  onSliderChange: (nextPose: number[]) => void;
-  onSendPose: (overridePose?: number[]) => void;
   events: ActivityEvent[];
   health: DeviceHealth | null;
-  online: boolean;
   storage: string;
-  busy: boolean;
 }
 
 const PIPELINE_STEPS = [
@@ -37,101 +27,51 @@ const STACK_BADGES = [
   "Supabase Edge KV",
 ];
 
-export default function CapabilitiesBento({
-  activePose,
-  sliderPose,
-  moveMs,
-  holdMs,
-  onMoveMsChange,
-  onHoldMsChange,
-  onSliderChange,
-  onSendPose,
-  events,
-  health,
-  online,
-  storage,
-  busy,
-}: CapabilitiesBentoProps) {
+export default function CapabilitiesBento({ events, health, storage }: CapabilitiesBentoProps) {
   return (
     <section className="section-block">
       <div className="bento-grid">
-        {/* Card 1: Joint Telemetry & Custom Pose */}
+        {/* Card 1: Hardware Pinout & Channel Map */}
         <article className="bento-card">
           <div className="bento-head">
             <h3 className="bento-title">
-              <Activity size={15} strokeWidth={1.5} />
-              <span>Joint Telemetry</span>
+              <Cable size={15} strokeWidth={1.5} />
+              <span>Hardware Pinout &amp; Bus Map</span>
             </h3>
-            <span className="mono badge-soft">
-              {online && health?.state === "executing" ? "LIVE HARDWARE" : "60 FPS 3D"}
-            </span>
+            <span className="mono badge-soft">SDA 21 / SCL 22</span>
           </div>
 
-          <div className="telemetry-list">
-            {FINGER_SPECS.map((f) => {
-              const pct = Math.round(activePose[f.index] ?? 0);
-              return (
-                <div key={f.key} className="telemetry-item">
-                  <div className="telemetry-label">
-                    <span>{f.name}</span>
-                    <span className="mono muted-text">{f.channel}</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={sliderPose[f.index] ?? 0}
-                    aria-label={`${f.name} flexion percentage`}
-                    onChange={(e) => {
-                      const next = [...sliderPose];
-                      next[f.index] = Number(e.target.value);
-                      onSliderChange(next);
-                    }}
-                  />
-                  <div className="telemetry-val mono">
-                    <span>{pct}%</span>
-                  </div>
-                </div>
-              );
-            })}
+          <p className="sub">
+            ESP32-WROOM-32 wired over I2C (<code className="mono">0x40</code>, 50 Hz) to PCA9685 with isolated
+            servo motor power and common ground.
+          </p>
+
+          <div className="hw-health-panel mono">
+            <div>
+              <span>I2C SDA / SCL</span>
+              <strong>GPIO 21 / GPIO 22</strong>
+            </div>
+            <div>
+              <span>LOGIC POWER</span>
+              <strong>3V3 → VCC · GND</strong>
+            </div>
+            <div>
+              <span>SERVO RAIL</span>
+              <strong>5V–6V → V+ TERMINAL</strong>
+            </div>
+            <div>
+              <span>HW E-STOP</span>
+              <strong>GPIO 0 (BOOT)</strong>
+            </div>
           </div>
 
-          <div className="preset-quick-row">
-            <button type="button" className="btn-ghost sm" onClick={() => onSendPose([0, 0, 0, 0, 0])}>
-              0% Open
-            </button>
-            <button type="button" className="btn-ghost sm" onClick={() => onSendPose([50, 50, 50, 50, 50])}>
-              50% Half
-            </button>
-            <button type="button" className="btn-ghost sm" onClick={() => onSendPose([100, 100, 100, 100, 100])}>
-              100% Fist
-            </button>
-          </div>
-
-          <div className="timing-row">
-            <label className="mono">
-              MOVE (MS)
-              <input
-                type="number"
-                min={150}
-                max={5000}
-                value={moveMs}
-                onChange={(e) => onMoveMsChange(Number(e.target.value))}
-              />
-            </label>
-            <label className="mono">
-              HOLD (MS)
-              <input
-                type="number"
-                min={0}
-                max={5000}
-                value={holdMs}
-                onChange={(e) => onHoldMsChange(Number(e.target.value))}
-              />
-            </label>
-            <button type="button" className="btn-primary" disabled={busy} onClick={() => onSendPose()}>
-              Actuate Pose
-            </button>
+          <div className="log-head mono">RIGHT-HAND PCA9685 CHANNELS</div>
+          <div className="sdk-badges">
+            {FINGER_SPECS.map((f) => (
+              <span key={f.key} className="sdk-badge mono">
+                {f.channel}: {f.name} ({f.openAngle}°→{f.closedAngle}°)
+              </span>
+            ))}
           </div>
         </article>
 

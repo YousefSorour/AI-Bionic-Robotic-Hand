@@ -34,12 +34,13 @@ interface DetectedMatch {
 interface CameraSignTrackerProps {
   gestures: GestureItem[];
   online: boolean;
+  feedback?: string;
   onCameraPose: (
     pose: number[],
     detected: DetectedMatch | null,
     syncToHardware: boolean,
     forceSend?: boolean
-  ) => void;
+  ) => Promise<{ ok: boolean; status?: string; detail?: string }>;
 }
 
 const MEDIAPIPE_WASM_URL = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0/wasm";
@@ -233,7 +234,7 @@ function classifyPose(
   return best;
 }
 
-export default function CameraSignTracker({ gestures, online, onCameraPose }: CameraSignTrackerProps) {
+export default function CameraSignTracker({ gestures, online, feedback, onCameraPose }: CameraSignTrackerProps) {
   const [active, setActive] = useState(false);
   const [loading, setLoading] = useState(false);
   const [mirrored, setMirrored] = useState(true);
@@ -322,13 +323,20 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
     };
   }, [stopCamera]);
 
-  const manualCaptureNow = () => {
+  const manualCaptureNow = async () => {
     if (!active) return;
-    const shouldSync = syncRef.current && onlineRef.current;
+    const shouldSync = syncRef.current;
     setCapturedSign(recognized);
     setCapturedPose([...livePose]);
-    setCaptureStatus(shouldSync ? "CAPTURED & SENT TO ESP32" : "CAPTURED TO 3D PREVIEW");
-    callbackRef.current(livePose, recognized, shouldSync, true);
+    setCaptureStatus(shouldSync ? "SENDING POSE TO ESP32..." : "CAPTURED TO 3D PREVIEW");
+    const res = await callbackRef.current(livePose, recognized, shouldSync, true);
+    if (!shouldSync) {
+      setCaptureStatus("CAPTURED TO 3D PREVIEW");
+    } else if (res?.ok) {
+      setCaptureStatus("CAPTURED & QUEUED ON ESP32");
+    } else {
+      setCaptureStatus(`3D PREVIEW · ${(res?.detail || res?.status || "ESP32 OFFLINE").toUpperCase()}`);
+    }
   };
 
   const startCamera = async () => {
@@ -462,11 +470,23 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
 
               if (ratio >= 1 && lastDispatchedKeyRef.current !== key) {
                 lastDispatchedKeyRef.current = key;
-                const shouldSync = syncRef.current && onlineRef.current;
+                const shouldSync = syncRef.current;
                 setCapturedSign(match);
                 setCapturedPose(smoothed);
-                setCaptureStatus(shouldSync ? "CAPTURED & SENT TO ESP32" : "CAPTURED TO 3D PREVIEW");
-                callbackRef.current(smoothed, match, shouldSync, true);
+                setCaptureStatus(shouldSync ? "SENDING TO ESP32..." : "CAPTURED TO 3D PREVIEW");
+                void callbackRef.current(smoothed, match, shouldSync, true).then((res) => {
+                  if (!shouldSync) {
+                    setCaptureStatus("CAPTURED TO 3D PREVIEW");
+                  } else if (res?.ok) {
+                    setCaptureStatus("CAPTURED & QUEUED ON ESP32");
+                  } else if (res?.status === "busy") {
+                    lastDispatchedKeyRef.current = "";
+                    steadySinceRef.current = performance.now() - Math.max(0, holdWindowMs - 900);
+                    setCaptureStatus("ESP32 BUSY · RETRYING...");
+                  } else {
+                    setCaptureStatus(`3D PREVIEW · ${(res?.detail || res?.status || "ESP32 OFFLINE").toUpperCase()}`);
+                  }
+                });
               } else if (lastDispatchedKeyRef.current === key) {
                 setCaptureStatus("LOCKED · CHANGE SIGN FOR NEXT CAPTURE");
               } else {
@@ -563,13 +583,16 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
           </button>
           <button
             type="button"
-            className={`btn-chip ${syncHardware && online ? "active" : ""}`}
-            disabled={!online}
-            title={online ? "Automatically send steady-captured sign to ESP32" : "Connect ESP32 first to send captured signs"}
+            className={`btn-chip ${syncHardware ? "active" : ""}`}
+            title={
+              online
+                ? "Automatically send steady-captured sign to ESP32"
+                : "Auto-send armed (will attempt ESP32 dispatch whenever a sign is captured)"
+            }
             onClick={() => setSyncHardware((s) => !s)}
           >
             <Radio size={12} strokeWidth={1.5} />
-            <span className="mono">ESP AUTO-SEND: {syncHardware && online ? "ON" : "OFF"}</span>
+            <span className="mono">ESP AUTO-SEND: {syncHardware ? "ON" : "OFF"}</span>
           </button>
           {active ? (
             <>
@@ -673,7 +696,11 @@ export default function CameraSignTracker({ gestures, online, onCameraPose }: Ca
             })}
           </div>
 
-          {error && <div className="feedback-bar mono">{error}</div>}
+          {(error || (active && feedback)) && (
+            <div className="feedback-bar mono" role="status">
+              {error || feedback}
+            </div>
+          )}
         </div>
       </div>
     </section>

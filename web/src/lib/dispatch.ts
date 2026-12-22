@@ -43,8 +43,14 @@ export async function dispatchCommands(commands: DeviceCommand[], label: string)
   if (health.state === "estop") {
     return { ok: false, status: "estop_active", command_ids: [], detail: "Emergency stop latched; click Reset first." };
   }
-  if (health.state === "executing" || (await getQueue()).length > 0) {
-    return { ok: false, status: "busy", command_ids: [], detail: "Another gesture is currently running." };
+  const queue = await getQueue();
+  if (queue.length >= 4 || queue.length + commands.length > 8) {
+    return {
+      ok: false,
+      status: "busy",
+      command_ids: [],
+      detail: "Command queue full; wait a moment for ESP32 or click E-Stop.",
+    };
   }
   if (!health.calibrated) {
     return {

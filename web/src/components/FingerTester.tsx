@@ -1,15 +1,20 @@
 "use client";
 
-import { useState } from "react";
-import { Play, SlidersHorizontal } from "lucide-react";
+import { useRef, useState } from "react";
+import { Play, Radio, Send, SlidersHorizontal } from "lucide-react";
 import { FINGER_SPECS } from "@/lib/fingers";
 
 interface FingerTesterProps {
   activePose: number[];
   sliderPose: number[];
+  moveMs: number;
+  holdMs: number;
   busy: boolean;
   online: boolean;
+  isExecuting?: boolean;
   feedback: string;
+  onMoveMsChange: (v: number) => void;
+  onHoldMsChange: (v: number) => void;
   onSliderChange: (nextPose: number[]) => void;
   onSendPose: (overridePose?: number[]) => void;
   onTestFinger: (
@@ -22,14 +27,30 @@ interface FingerTesterProps {
 export default function FingerTester({
   activePose,
   sliderPose,
+  moveMs,
+  holdMs,
   busy,
   online,
+  isExecuting = false,
   feedback,
+  onMoveMsChange,
+  onHoldMsChange,
   onSliderChange,
   onSendPose,
   onTestFinger,
 }: FingerTesterProps) {
   const [isolate, setIsolate] = useState(true);
+  const [autoSendSlider, setAutoSendSlider] = useState(true);
+  const sliderDirtyRef = useRef(false);
+  const latestPoseRef = useRef<number[]>(sliderPose);
+  latestPoseRef.current = sliderPose;
+
+  const commitSliderToHardware = (fingerIndex: number) => {
+    if (!autoSendSlider || !sliderDirtyRef.current) return;
+    sliderDirtyRef.current = false;
+    const latestPct = Math.round(latestPoseRef.current[fingerIndex] ?? 0);
+    onTestFinger(fingerIndex, latestPct, { isolate });
+  };
 
   return (
     <section id="telemetry" className="section-block">
@@ -37,7 +58,7 @@ export default function FingerTester({
         <div className="section-head">
           <span className="section-kicker mono">
             <SlidersHorizontal size={12} strokeWidth={1.5} />
-            <span>TELEMETRY // INDIVIDUAL CHANNEL TESTBENCH</span>
+            <span>TELEMETRY &amp; ACTUATION // MERGED CHANNEL CONTROL</span>
           </span>
           <h2>Per-Finger Actuation &amp; Flexion Control</h2>
           <p className="sub">
@@ -47,6 +68,18 @@ export default function FingerTester({
         </div>
 
         <div className="finger-test-toolbar">
+          <span className="mono badge-soft">
+            {online && isExecuting ? "LIVE HARDWARE" : online ? "ESP READY" : "60 FPS 3D"}
+          </span>
+          <button
+            type="button"
+            className={`btn-chip ${autoSendSlider ? "active" : ""}`}
+            onClick={() => setAutoSendSlider((prev) => !prev)}
+            title="When ON, releasing any finger slider automatically sends the pose to the ESP32"
+          >
+            <Radio size={11} strokeWidth={1.5} />
+            <span className="mono">SLIDER AUTO-SEND: {autoSendSlider ? "ON" : "OFF"}</span>
+          </button>
           <button
             type="button"
             className={`btn-chip ${isolate ? "active" : ""}`}
@@ -65,6 +98,46 @@ export default function FingerTester({
             All Close (100%)
           </button>
         </div>
+      </div>
+
+      <div className="finger-timing-bar">
+        <div className="finger-timing-fields">
+          <label className="mono">
+            MOVE (MS)
+            <input
+              type="number"
+              min={500}
+              max={5000}
+              step={50}
+              value={moveMs}
+              onChange={(e) => onMoveMsChange(Number(e.target.value))}
+            />
+          </label>
+          <label className="mono">
+            HOLD (MS)
+            <input
+              type="number"
+              min={0}
+              max={5000}
+              step={100}
+              value={holdMs}
+              onChange={(e) => onHoldMsChange(Number(e.target.value))}
+            />
+          </label>
+        </div>
+
+        <div className="finger-target-summary mono">
+          <span className="muted-text">TARGET POSE</span>
+          <strong>
+            T:{Math.round(sliderPose[0] ?? 0)}% · I:{Math.round(sliderPose[1] ?? 0)}% · M:{Math.round(sliderPose[2] ?? 0)}%
+            · R:{Math.round(sliderPose[3] ?? 0)}% · L:{Math.round(sliderPose[4] ?? 0)}%
+          </strong>
+        </div>
+
+        <button type="button" className="btn-primary sm" disabled={busy} onClick={() => onSendPose()}>
+          <Send size={12} strokeWidth={1.5} />
+          <span>Actuate Combined Pose</span>
+        </button>
       </div>
 
       <div className="finger-test-grid">
@@ -110,7 +183,16 @@ export default function FingerTester({
                     const nextVal = Number(e.target.value);
                     const next = isolate ? [0, 0, 0, 0, 0] : [...sliderPose];
                     next[f.index] = nextVal;
+                    latestPoseRef.current = next;
+                    sliderDirtyRef.current = true;
                     onSliderChange(next);
+                  }}
+                  onPointerUp={() => commitSliderToHardware(f.index)}
+                  onTouchEnd={() => commitSliderToHardware(f.index)}
+                  onKeyUp={(e) => {
+                    if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") {
+                      commitSliderToHardware(f.index);
+                    }
                   }}
                 />
                 <button
