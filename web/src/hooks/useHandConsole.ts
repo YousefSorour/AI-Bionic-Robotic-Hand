@@ -220,10 +220,13 @@ export function useHandConsole() {
         if (performable.length > 0) {
           const seq = performable.map((s) => {
             const g = GESTURES_BY_ID.get(s.gesture_id!);
+            const customFrame = s.gesture_id === "CUSTOM_POSE" ? s.frames?.[0] : undefined;
             return {
               gestureId: s.gesture_id!,
               meaning: `${s.intent_label_ar}${g ? ` — ${g.name_en}` : ""}`,
-              gloss: `${s.gesture_id} · ${g?.handshape ?? "Supabase dynamic sequence"}`,
+              gloss: customFrame
+                ? `CUSTOM_POSE · T:${customFrame.p[0]}% I:${customFrame.p[1]}% M:${customFrame.p[2]}% R:${customFrame.p[3]}% L:${customFrame.p[4]}%`
+                : `${s.gesture_id} · ${g?.handshape ?? "Supabase dynamic sequence"}`,
               confidence: typeof interp?.confidence === "number" ? interp.confidence : 1.0,
               method: (interp?.method ?? "rules").toUpperCase(),
               frames: s.frames,
