@@ -782,7 +782,7 @@ function summarizeTranslation(
 
   const enrichedSegments = segments.map((seg) => {
     const chosen = seg.gesture_id ?? seg.alternative_gesture_id;
-    const frames = resolveAnyFrames(chosen, remoteById);
+    const frames = seg.frames && seg.frames.length > 0 ? seg.frames : resolveAnyFrames(chosen, remoteById);
     const source: "supabase_remote" | "local_core" | undefined =
       chosen && remoteById.has(chosen) ? "supabase_remote" : chosen && getGesture(chosen) ? "local_core" : undefined;
 
